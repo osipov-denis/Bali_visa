@@ -1,0 +1,14 @@
+evisa:
+  login_url: "https://evisa.imigrasi.go.id/front/login"
+  stay_permit_url: "https://evisa.imigrasi.go.id/front/applications/stay-permit"
+
+  # Days before expiration to trigger notification
+  expiration_threshold_days: 15
+
+  # Browser settings
+  headless: false
+  timeout: 30000  # milliseconds
+
+logging:
+  level: INFO
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
