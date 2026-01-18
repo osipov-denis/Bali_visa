@@ -1,0 +1,13 @@
+## Progress Log
+
+### 2026-01-18 - Environment Setup
+- ✅ Initialized git repository
+- ✅ Created initial commit
+- ✅ Created .env file from .env.example
+- ✅ Configured credentials in .env (osipov.denis.v@gmail.com)
+- ✅ Installed Python dependencies: python-dotenv, pyyaml, apscheduler
+- ⏳ Installing playwright (in progress - large download)
+
+### Next Steps
+- Install Playwright browsers (playwright install)
+- Implement authorization module (auth.py)
