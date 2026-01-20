@@ -1,25 +1,37 @@
-## Progress Log
+﻿## Progress Log
 
-### 2026-01-18 - Environment Setup ✅ COMPLETED
-- ✅ Initialized git repository
-- ✅ Created initial commit
-- ✅ Created .env file from .env.example
-- ✅ Configured credentials in .env (osipov.denis.v@gmail.com)
-- ✅ Installed Python dependencies: python-dotenv, pyyaml, apscheduler
-- ✅ Installed playwright library
-- ✅ Installed Chromium browser (playwright build v1097)
-- ✅ Installed FFMPEG (playwright build v1009)
+### 2026-01-18 - Environment Setup COMPLETED
+- Initialized git repository
+- Created initial commit
+- Created .env file from .env.example
+- Configured credentials in .env (osipov.denis.v@gmail.com)
+- Installed Python dependencies: python-dotenv, pyyaml, apscheduler
+- Installed playwright library
+- Installed Chromium browser (playwright build v1097)
+- Installed FFMPEG (playwright build v1009)
 
-### 2026-01-20 - Login Implementation ✅ COMPLETED
-- ✅ Implemented complete login functionality in auth.py
-- ✅ Added Playwright page navigation to login URL
-- ✅ Automated form filling (email, password, remember me checkbox)
-- ✅ Implemented reCAPTCHA handling with manual user intervention (120s timeout)
-- ✅ Added login verification by checking URL change
-- ✅ Updated main.py to use async/await pattern with Playwright
-- ✅ Configured browser to launch in non-headless mode for reCAPTCHA
-- ✅ Added comprehensive error handling and logging
-- ✅ Browser stays open for inspection after login (1 hour or until Ctrl+C)
+### 2026-01-20 - Login Implementation COMPLETED
+- Implemented complete login functionality in auth.py
+- Added navigation to main page first, then click Sign in
+- Automated form filling (email, password, remember me checkbox)
+- Fixed reCAPTCHA handling - now waits for URL change instead of textarea
+- Added 3-minute timeout for manual captcha solving
+- Added login verification by checking URL change
+- Configured browser to launch in non-headless mode for reCAPTCHA
+- Added comprehensive error handling and logging
+
+### 2026-01-20 - Visa Status Checker COMPLETED
+- Implemented visa_checker.py module
+- Added navigation to MY APPLICATION -> Stay Permit page
+- Implemented table parsing to extract visa records
+- Added date parsing for multiple formats (DD-MM-YYYY, YYYY-MM-DD, etc.)
+- Sorting records by Arrival Date to find latest visa
+- Calculating days until expiration
+- Added configurable threshold (default 15 days)
+- Implemented warning messages when visa needs extension
+- Updated main.py to integrate visa checker after login
 
 ### Next Steps
-- Implement visa status checking module (visa_checker.py)
+- Implement visa extension module (visa_extender.py)
+- Add click on EXTEND action when status is TERBIT
+- Navigate to product-selection page

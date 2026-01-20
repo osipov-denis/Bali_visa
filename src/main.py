@@ -1,4 +1,4 @@
-"""
+﻿"""
 Main entry point for the Bali Visa Auto-Extension Application
 """
 import os
@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 from playwright.async_api import async_playwright
 import yaml
 from auth import VisaAuthenticator
+from visa_checker import VisaChecker
 
 
 def load_config():
@@ -54,28 +55,43 @@ async def main():
     # Initialize Playwright and browser
     async with async_playwright() as p:
         logger.info("Launching browser...")
-        browser = await p.chromium.launch(headless=False)  # Set headless=False to see the browser
+        browser = await p.chromium.launch(headless=False)
         context = await browser.new_context()
         page = await context.new_page()
 
         try:
-            # Initialize authenticator
+            # Step 1: Authentication
             authenticator = VisaAuthenticator(page, config)
-
-            # Attempt login
             logger.info("Starting authentication process...")
             login_success = await authenticator.login(email, password)
 
-            if login_success:
-                logger.info("✅ Successfully logged in to e-Visa portal")
-                logger.info("You can now proceed with visa checking and extension")
-            else:
-                logger.error("❌ Login failed")
+            if not login_success:
+                logger.error("Login failed")
                 sys.exit(1)
 
-            # Keep browser open for manual inspection
-            logger.info("Browser will stay open. Press Ctrl+C to close.")
-            await asyncio.sleep(3600)  # Keep open for 1 hour or until interrupted
+            logger.info("Successfully logged in to e-Visa portal")
+
+            # Step 2: Check visa status
+            checker = VisaChecker(page, config)
+            visa_status = await checker.check_visa_status()
+
+            if visa_status['success']:
+                logger.info(f"Visa check completed: {visa_status['message']}")
+                
+                if visa_status['needs_extension']:
+                    logger.warning("=" * 60)
+                    logger.warning("ACTION REQUIRED: Your visa needs to be extended!")
+                    logger.warning(f"Days remaining: {visa_status['days_until_expiration']}")
+                    logger.warning(f"Expired date: {visa_status['expired_date']}")
+                    logger.warning("=" * 60)
+                else:
+                    logger.info("Your visa is still valid. No action needed.")
+            else:
+                logger.error(f"Failed to check visa status: {visa_status['message']}")
+
+            # Keep browser open for inspection
+            logger.info("Browser will stay open for 10 minutes. Press Ctrl+C to close.")
+            await asyncio.sleep(600)
 
         except KeyboardInterrupt:
             logger.info("Application interrupted by user")

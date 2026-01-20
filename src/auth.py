@@ -1,7 +1,8 @@
-"""
+﻿"""
 Authentication module for e-Visa portal
 """
 import logging
+import sys
 
 
 logger = logging.getLogger(__name__)
@@ -11,85 +12,139 @@ class VisaAuthenticator:
     """Handles authentication to the e-Visa portal"""
 
     def __init__(self, page, config):
-        """
-        Initialize authenticator
-
-        Args:
-            page: Playwright page object
-            config: Application configuration
-        """
         self.page = page
         self.config = config
         self.logger = logging.getLogger(__name__)
 
     async def login(self, email, password):
-        """
-        Login to the e-Visa portal
-
-        Args:
-            email: User email
-            password: User password
-
-        Returns:
-            bool: True if login successful
-        """
         self.logger.info("Starting login process...")
 
         try:
-            # Navigate to login page
-            login_url = "https://evisa.imigrasi.go.id/front/login"
-            self.logger.info(f"Navigating to {login_url}")
-            await self.page.goto(login_url, wait_until="networkidle")
+            # Step 1: Navigate to main page first
+            main_url = "https://evisa.imigrasi.go.id/"
+            self.logger.info(f"Navigating to main page: {main_url}")
+            await self.page.goto(main_url, wait_until="domcontentloaded", timeout=60000)
+            await self.page.wait_for_timeout(3000)
 
-            # Wait for page to load
-            await self.page.wait_for_load_state("domcontentloaded")
-
-            # Fill in email
-            self.logger.info("Entering email...")
-            await self.page.fill('input[name="email"]', email)
-
-            # Fill in password
-            self.logger.info("Entering password...")
-            await self.page.fill('input[name="password"]', password)
-
-            # Check "Remember me" checkbox
-            self.logger.info("Checking 'Remember me' checkbox...")
-            remember_me_selector = 'input[type="checkbox"][name="remember"]'
-            await self.page.check(remember_me_selector)
-
-            # Wait for reCAPTCHA
-            self.logger.warning("⚠️  RECAPTCHA DETECTED - Please solve it manually")
-            self.logger.info("Waiting for reCAPTCHA to be solved...")
-
-            # Wait for user to solve reCAPTCHA (wait for the token to appear)
-            # reCAPTCHA typically injects a textarea with the token
-            try:
-                await self.page.wait_for_selector('textarea[name="g-recaptcha-response"]', timeout=120000)
-                # Additional wait to ensure reCAPTCHA is fully processed
-                await self.page.wait_for_timeout(2000)
-                self.logger.info("reCAPTCHA appears to be solved")
-            except Exception as e:
-                self.logger.error(f"reCAPTCHA timeout or error: {e}")
+            # Step 2: Find and click "Sign in" button
+            self.logger.info("Looking for 'Sign in' button...")
+            sign_in_selectors = [
+                'a:has-text("Sign in")',
+                'button:has-text("Sign in")',
+                'a:has-text("Sign In")',
+                'a:has-text("Login")',
+                'a[href*="login"]',
+            ]
+            
+            sign_in_clicked = False
+            for selector in sign_in_selectors:
+                try:
+                    sign_in_btn = await self.page.wait_for_selector(selector, timeout=5000)
+                    if sign_in_btn:
+                        self.logger.info(f"Found Sign in button: {selector}")
+                        await sign_in_btn.click()
+                        sign_in_clicked = True
+                        break
+                except:
+                    continue
+            
+            if not sign_in_clicked:
+                self.logger.error("ERROR: Could not find 'Sign in' button on main page")
                 return False
 
-            # Click login button
-            self.logger.info("Clicking login button...")
-            login_button_selector = 'button[type="submit"]'
-            await self.page.click(login_button_selector)
+            # Wait for login page to load
+            self.logger.info("Waiting for login page to load...")
+            await self.page.wait_for_timeout(5000)
 
-            # Wait for navigation after login
-            await self.page.wait_for_load_state("networkidle", timeout=30000)
-
-            # Check if login was successful by verifying URL change or presence of user dashboard
+            # Step 3: Verify login form exists
             current_url = self.page.url
-            self.logger.info(f"Current URL after login: {current_url}")
+            self.logger.info(f"Current URL: {current_url}")
 
-            # If we're no longer on the login page, consider it successful
-            if "login" not in current_url:
-                self.logger.info("✅ Login successful!")
-                return True
-            else:
-                self.logger.error("❌ Login failed - still on login page")
+            # Find email field
+            email_field = None
+            for selector in ['input[name="email"]', 'input[type="email"]', 'input[placeholder*="email" i]']:
+                try:
+                    email_field = await self.page.wait_for_selector(selector, timeout=5000)
+                    if email_field:
+                        self.logger.info(f"Found email field: {selector}")
+                        break
+                except:
+                    continue
+            
+            if not email_field:
+                self.logger.error("ERROR: Login form not found - email field missing")
+                return False
+
+            # Find password field
+            password_field = None
+            for selector in ['input[name="password"]', 'input[type="password"]']:
+                try:
+                    password_field = await self.page.wait_for_selector(selector, timeout=5000)
+                    if password_field:
+                        self.logger.info(f"Found password field: {selector}")
+                        break
+                except:
+                    continue
+            
+            if not password_field:
+                self.logger.error("ERROR: Login form not found - password field missing")
+                return False
+
+            self.logger.info("Login form verified!")
+
+            # Step 4: Fill in the form
+            self.logger.info("Entering email...")
+            await email_field.fill(email)
+
+            self.logger.info("Entering password...")
+            await password_field.fill(password)
+
+            # Check "Remember me" checkbox
+            try:
+                checkbox = await self.page.wait_for_selector('input[type="checkbox"]', timeout=3000)
+                if checkbox:
+                    await checkbox.check()
+                    self.logger.info("Remember me checkbox checked")
+            except:
+                pass
+
+            # Step 5: Wait for user to solve CAPTCHA and click Login
+            self.logger.warning("=" * 60)
+            self.logger.warning("CAPTCHA DETECTED!")
+            self.logger.warning("Please solve the captcha AND click the LOGIN button manually")
+            self.logger.warning("Waiting up to 3 minutes for successful login...")
+            self.logger.warning("=" * 60)
+
+            # Wait for URL to change (indicating successful login)
+            # This is more reliable than waiting for captcha textarea
+            login_page_url = self.page.url
+            
+            try:
+                # Poll for URL change every 2 seconds for up to 3 minutes
+                max_wait = 180  # 3 minutes
+                waited = 0
+                while waited < max_wait:
+                    await self.page.wait_for_timeout(2000)
+                    waited += 2
+                    current = self.page.url
+                    
+                    # Check if we left the login page
+                    if "login" not in current.lower():
+                        self.logger.info(f"URL changed to: {current}")
+                        self.logger.info("=" * 60)
+                        self.logger.info("LOGIN SUCCESSFUL!")
+                        self.logger.info("=" * 60)
+                        return True
+                    
+                    # Show progress every 30 seconds
+                    if waited % 30 == 0:
+                        self.logger.info(f"Still waiting... ({waited}s / {max_wait}s)")
+
+                self.logger.error("Timeout waiting for login - URL did not change")
+                return False
+
+            except Exception as e:
+                self.logger.error(f"Error during login wait: {e}")
                 return False
 
         except Exception as e:
