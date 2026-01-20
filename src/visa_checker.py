@@ -12,13 +12,6 @@ class VisaChecker:
     """Handles visa status checking"""
 
     def __init__(self, page, config):
-        """
-        Initialize visa checker
-
-        Args:
-            page: Playwright page object
-            config: Application configuration
-        """
         self.page = page
         self.config = config
         self.logger = logging.getLogger(__name__)
@@ -112,7 +105,7 @@ class VisaChecker:
                     continue
             
             if not table:
-                self.logger.error("Could not find visa records table")
+                self.logger.warning("Could not find visa records table")
                 return []
             
             # Get all rows
@@ -133,8 +126,6 @@ class VisaChecker:
                     
                     self.logger.debug(f"Row {i}: {cell_texts}")
                     
-                    # Parse the record - typical columns:
-                    # Application No, Arrival Date, Expired Date, Status, Action
                     record = {
                         'row_index': i,
                         'raw_cells': cell_texts,
@@ -146,7 +137,6 @@ class VisaChecker:
                     
                     # Try to find dates in cells
                     for j, text in enumerate(cell_texts):
-                        # Try to parse as date (common formats: DD-MM-YYYY, YYYY-MM-DD, DD/MM/YYYY)
                         date = self._parse_date(text)
                         if date:
                             if record['arrival_date'] is None:
@@ -156,7 +146,6 @@ class VisaChecker:
                                 record['expired_date'] = date
                                 record['expired_date_str'] = text
                         
-                        # Check for status
                         if 'TERBIT' in text.upper():
                             record['status'] = 'TERBIT'
                     
@@ -197,7 +186,7 @@ class VisaChecker:
 
     async def check_visa_status(self):
         """
-        Check visa expiration status
+        Check visa expiration status with retry logic
         
         Returns:
             dict: Visa status information with recommendation
@@ -221,12 +210,31 @@ class VisaChecker:
                 result['message'] = "Failed to navigate to Stay Permit page"
                 return result
             
-            # Get visa records
-            records = await self.get_visa_records()
+            # Retry logic with increasing delays: 10s, 30s, 60s
+            retry_delays = [10, 30, 60]
+            records = []
+            
+            for attempt, delay in enumerate(retry_delays, 1):
+                self.logger.info(f"Attempt {attempt}/{len(retry_delays)}: Waiting {delay} seconds for data to load...")
+                await self.page.wait_for_timeout(delay * 1000)
+                
+                records = await self.get_visa_records()
+                
+                if records:
+                    self.logger.info(f"Found {len(records)} visa records on attempt {attempt}")
+                    break
+                else:
+                    if attempt < len(retry_delays):
+                        self.logger.warning(f"No records found yet. Will retry in {retry_delays[attempt]} seconds...")
+                    else:
+                        self.logger.error("No records found after all retry attempts")
             
             if not records:
-                result['message'] = "No visa records found"
-                self.logger.warning("No visa records found in the table")
+                result['message'] = "No visa records found after waiting 10s + 30s + 60s"
+                self.logger.error("=" * 60)
+                self.logger.error("FAILED: No visa records found in the table")
+                self.logger.error("Total wait time: 100 seconds")
+                self.logger.error("=" * 60)
                 return result
             
             # Sort by arrival date (descending) to get the latest
