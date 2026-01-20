@@ -50,8 +50,22 @@
 - OCR: pytesseract, passporteye for MRZ reading
 - Updated project structure with telegram_bot/ directory
 
-### Next Steps (Phase 2: Telegram Bot)
-- Create telegram_bot/ microservice structure
-- Implement basic bot with python-telegram-bot
-- Add user registration (email/password collection)
-- Add document upload handlers
+### 2026-01-20 - Telegram Bot Microservice COMPLETED
+- Created telegram_bot/ directory structure
+- Implemented bot.py with python-telegram-bot v21
+- Created database.py with SQLAlchemy async (User model)
+- Created storage.py for file uploads management
+- Created handlers.py with conversation flow:
+  - /start - Welcome message
+  - /status - Check registration status
+  - /help - Show help
+  - Registration flow: email -> password -> passport -> photo -> ticket
+- Created config.py with bot token and settings
+- Created requirements.txt with all dependencies
+- Bot token: @iozik_killer_bot configured
+
+### Next Steps (Phase 3: OCR)
+- Implement passport_ocr.py module
+- Integrate pytesseract for text recognition
+- Integrate passporteye for MRZ parsing
+- Auto-extract passport data after upload

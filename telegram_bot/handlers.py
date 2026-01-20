@@ -1,0 +1,377 @@
+"""
+Telegram bot command handlers
+"""
+import logging
+from telegram import Update, ReplyKeyboardMarkup, ReplyKeyboardRemove, KeyboardButton
+from telegram.ext import ContextTypes, ConversationHandler
+
+from database import get_user, create_or_update_user, update_user_step
+from storage import save_file
+from config import PHOTO_REQUIREMENTS
+
+logger = logging.getLogger(__name__)
+
+# Conversation states
+(
+    WAITING_EMAIL,
+    WAITING_PASSWORD,
+    WAITING_PASSPORT,
+    WAITING_PHOTO,
+    WAITING_TICKET,
+    CONFIRM_DATA
+) = range(6)
+
+
+def get_main_keyboard():
+    """Get main menu keyboard"""
+    keyboard = [
+        [KeyboardButton("📝 Регистрация"), KeyboardButton("📋 Мой статус")],
+        [KeyboardButton("📤 Загрузить документы"), KeyboardButton("❓ Помощь")]
+    ]
+    return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
+
+
+def get_cancel_keyboard():
+    """Get keyboard with cancel button"""
+    keyboard = [[KeyboardButton("❌ Отмена")]]
+    return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
+
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /start command"""
+    user = update.effective_user
+    logger.info(f"User {user.id} started the bot")
+    
+    # Create or get user
+    await create_or_update_user(
+        telegram_id=user.id,
+        telegram_username=user.username
+    )
+    
+    welcome_message = f"""
+👋 Привет, {user.first_name}!
+
+Я бот для помощи с продлением визы в Индонезию 🇮🇩
+
+Я помогу вам:
+• Зарегистрироваться в системе
+• Загрузить необходимые документы
+• Отслеживать статус визы
+
+Выберите действие из меню ниже:
+"""
+    
+    await update.message.reply_text(
+        welcome_message,
+        reply_markup=get_main_keyboard()
+    )
+
+
+async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /help command"""
+    help_text = """
+📖 **Справка по боту**
+
+**Команды:**
+/start - Начать работу с ботом
+/status - Проверить статус регистрации
+/help - Показать эту справку
+
+**Для продления визы нужно:**
+1. Зарегистрироваться (email и пароль от evisa.imigrasi.go.id)
+2. Загрузить фото паспорта
+3. Загрузить своё фото
+4. Загрузить обратный билет
+
+После загрузки всех документов система автоматически проверит вашу визу.
+
+**Контакт поддержки:**
+@support_username
+"""
+    await update.message.reply_text(help_text, parse_mode="Markdown")
+
+
+async def status(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle /status command"""
+    user = await get_user(update.effective_user.id)
+    
+    if not user:
+        await update.message.reply_text(
+            "❌ Вы ещё не зарегистрированы. Нажмите '📝 Регистрация' для начала.",
+            reply_markup=get_main_keyboard()
+        )
+        return
+    
+    # Check what's filled
+    status_items = []
+    
+    if user.evisa_email:
+        status_items.append("✅ Email: указан")
+    else:
+        status_items.append("❌ Email: не указан")
+    
+    if user.evisa_password:
+        status_items.append("✅ Пароль: указан")
+    else:
+        status_items.append("❌ Пароль: не указан")
+    
+    if user.passport_photo_path:
+        status_items.append("✅ Фото паспорта: загружено")
+    else:
+        status_items.append("❌ Фото паспорта: не загружено")
+    
+    if user.user_photo_path:
+        status_items.append("✅ Ваше фото: загружено")
+    else:
+        status_items.append("❌ Ваше фото: не загружено")
+    
+    if user.return_ticket_path:
+        status_items.append("✅ Обратный билет: загружен")
+    else:
+        status_items.append("❌ Обратный билет: не загружен")
+    
+    status_text = "📋 **Ваш статус регистрации:**\n\n" + "\n".join(status_items)
+    
+    if user.is_registered:
+        status_text += "\n\n✅ **Регистрация завершена!**"
+    else:
+        status_text += "\n\n⏳ Регистрация не завершена. Заполните все поля."
+    
+    await update.message.reply_text(status_text, parse_mode="Markdown", reply_markup=get_main_keyboard())
+
+
+# --- Registration conversation ---
+
+async def start_registration(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Start registration process"""
+    await update.message.reply_text(
+        "📝 **Регистрация**\n\n"
+        "Введите ваш **email** от сайта evisa.imigrasi.go.id:",
+        parse_mode="Markdown",
+        reply_markup=get_cancel_keyboard()
+    )
+    return WAITING_EMAIL
+
+
+async def receive_email(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Receive email from user"""
+    email = update.message.text.strip()
+    
+    if update.message.text == "❌ Отмена":
+        await update.message.reply_text("Регистрация отменена.", reply_markup=get_main_keyboard())
+        return ConversationHandler.END
+    
+    # Basic email validation
+    if "@" not in email or "." not in email:
+        await update.message.reply_text(
+            "❌ Неверный формат email. Попробуйте ещё раз:",
+            reply_markup=get_cancel_keyboard()
+        )
+        return WAITING_EMAIL
+    
+    # Save email
+    await create_or_update_user(
+        telegram_id=update.effective_user.id,
+        evisa_email=email,
+        registration_step="email_done"
+    )
+    
+    await update.message.reply_text(
+        f"✅ Email сохранён: {email}\n\n"
+        "Теперь введите ваш **пароль** от сайта evisa.imigrasi.go.id:",
+        parse_mode="Markdown",
+        reply_markup=get_cancel_keyboard()
+    )
+    return WAITING_PASSWORD
+
+
+async def receive_password(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Receive password from user"""
+    if update.message.text == "❌ Отмена":
+        await update.message.reply_text("Регистрация отменена.", reply_markup=get_main_keyboard())
+        return ConversationHandler.END
+    
+    password = update.message.text.strip()
+    
+    # Save password
+    await create_or_update_user(
+        telegram_id=update.effective_user.id,
+        evisa_password=password,
+        registration_step="password_done"
+    )
+    
+    # Delete the message with password for security
+    try:
+        await update.message.delete()
+    except:
+        pass
+    
+    await update.message.reply_text(
+        "✅ Пароль сохранён!\n\n"
+        "Теперь загрузите **фото страницы паспорта** с вашими данными.\n"
+        "Можно отправить фото или PDF файл.",
+        parse_mode="Markdown",
+        reply_markup=get_cancel_keyboard()
+    )
+    return WAITING_PASSPORT
+
+
+async def receive_passport(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Receive passport photo"""
+    if update.message.text == "❌ Отмена":
+        await update.message.reply_text("Регистрация отменена.", reply_markup=get_main_keyboard())
+        return ConversationHandler.END
+    
+    # Check for photo or document
+    if update.message.photo:
+        file = await update.message.photo[-1].get_file()
+        file_bytes = await file.download_as_bytearray()
+        extension = "jpg"
+    elif update.message.document:
+        file = await update.message.document.get_file()
+        file_bytes = await file.download_as_bytearray()
+        extension = update.message.document.file_name.split(".")[-1] if "." in update.message.document.file_name else "pdf"
+    else:
+        await update.message.reply_text(
+            "❌ Пожалуйста, отправьте фото или PDF файл паспорта.",
+            reply_markup=get_cancel_keyboard()
+        )
+        return WAITING_PASSPORT
+    
+    # Save file
+    filepath = await save_file(
+        telegram_id=update.effective_user.id,
+        file_bytes=bytes(file_bytes),
+        file_type="passport",
+        extension=extension
+    )
+    
+    await create_or_update_user(
+        telegram_id=update.effective_user.id,
+        passport_photo_path=filepath,
+        registration_step="passport_done"
+    )
+    
+    await update.message.reply_text(
+        "✅ Фото паспорта сохранено!\n\n"
+        f"{PHOTO_REQUIREMENTS}\n\n"
+        "Отправьте своё **фото для визы**:",
+        parse_mode="Markdown",
+        reply_markup=get_cancel_keyboard()
+    )
+    return WAITING_PHOTO
+
+
+async def receive_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Receive user photo"""
+    if update.message.text == "❌ Отмена":
+        await update.message.reply_text("Регистрация отменена.", reply_markup=get_main_keyboard())
+        return ConversationHandler.END
+    
+    if not update.message.photo:
+        await update.message.reply_text(
+            "❌ Пожалуйста, отправьте фото (не документ).",
+            reply_markup=get_cancel_keyboard()
+        )
+        return WAITING_PHOTO
+    
+    # Save photo
+    file = await update.message.photo[-1].get_file()
+    file_bytes = await file.download_as_bytearray()
+    
+    filepath = await save_file(
+        telegram_id=update.effective_user.id,
+        file_bytes=bytes(file_bytes),
+        file_type="photo",
+        extension="jpg"
+    )
+    
+    await create_or_update_user(
+        telegram_id=update.effective_user.id,
+        user_photo_path=filepath,
+        registration_step="photo_done"
+    )
+    
+    await update.message.reply_text(
+        "✅ Ваше фото сохранено!\n\n"
+        "Последний шаг: отправьте **обратный билет** (фото или PDF):",
+        parse_mode="Markdown",
+        reply_markup=get_cancel_keyboard()
+    )
+    return WAITING_TICKET
+
+
+async def receive_ticket(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Receive return ticket"""
+    if update.message.text == "❌ Отмена":
+        await update.message.reply_text("Регистрация отменена.", reply_markup=get_main_keyboard())
+        return ConversationHandler.END
+    
+    # Check for photo or document
+    if update.message.photo:
+        file = await update.message.photo[-1].get_file()
+        file_bytes = await file.download_as_bytearray()
+        extension = "jpg"
+    elif update.message.document:
+        file = await update.message.document.get_file()
+        file_bytes = await file.download_as_bytearray()
+        extension = update.message.document.file_name.split(".")[-1] if "." in update.message.document.file_name else "pdf"
+    else:
+        await update.message.reply_text(
+            "❌ Пожалуйста, отправьте фото или PDF файл билета.",
+            reply_markup=get_cancel_keyboard()
+        )
+        return WAITING_TICKET
+    
+    # Save file
+    filepath = await save_file(
+        telegram_id=update.effective_user.id,
+        file_bytes=bytes(file_bytes),
+        file_type="ticket",
+        extension=extension
+    )
+    
+    await create_or_update_user(
+        telegram_id=update.effective_user.id,
+        return_ticket_path=filepath,
+        registration_step="complete",
+        is_registered=True
+    )
+    
+    await update.message.reply_text(
+        "🎉 **Регистрация завершена!**\n\n"
+        "Все документы успешно загружены.\n"
+        "Система автоматически проверит вашу визу и уведомит о необходимости продления.\n\n"
+        "Используйте /status для проверки статуса.",
+        parse_mode="Markdown",
+        reply_markup=get_main_keyboard()
+    )
+    return ConversationHandler.END
+
+
+async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Cancel current conversation"""
+    await update.message.reply_text(
+        "❌ Операция отменена.",
+        reply_markup=get_main_keyboard()
+    )
+    return ConversationHandler.END
+
+
+async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle menu button presses"""
+    text = update.message.text
+    
+    if text == "📝 Регистрация":
+        return await start_registration(update, context)
+    elif text == "📋 Мой статус":
+        await status(update, context)
+    elif text == "📤 Загрузить документы":
+        return await start_registration(update, context)
+    elif text == "❓ Помощь":
+        await help_command(update, context)
+    else:
+        await update.message.reply_text(
+            "Используйте кнопки меню или команду /help",
+            reply_markup=get_main_keyboard()
+        )
