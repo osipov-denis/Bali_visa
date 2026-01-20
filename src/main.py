@@ -4,9 +4,12 @@ Main entry point for the Bali Visa Auto-Extension Application
 import os
 import sys
 import logging
+import asyncio
 from pathlib import Path
 from dotenv import load_dotenv
+from playwright.async_api import async_playwright
 import yaml
+from auth import VisaAuthenticator
 
 
 def load_config():
@@ -25,7 +28,7 @@ def setup_logging(config):
     return logging.getLogger(__name__)
 
 
-def main():
+async def main():
     """Main application logic"""
     # Load environment variables
     env_path = Path(__file__).parent.parent / "config" / ".env"
@@ -47,8 +50,42 @@ def main():
         sys.exit(1)
 
     logger.info(f"Loaded credentials for: {email}")
-    logger.info("Application ready")
+
+    # Initialize Playwright and browser
+    async with async_playwright() as p:
+        logger.info("Launching browser...")
+        browser = await p.chromium.launch(headless=False)  # Set headless=False to see the browser
+        context = await browser.new_context()
+        page = await context.new_page()
+
+        try:
+            # Initialize authenticator
+            authenticator = VisaAuthenticator(page, config)
+
+            # Attempt login
+            logger.info("Starting authentication process...")
+            login_success = await authenticator.login(email, password)
+
+            if login_success:
+                logger.info("✅ Successfully logged in to e-Visa portal")
+                logger.info("You can now proceed with visa checking and extension")
+            else:
+                logger.error("❌ Login failed")
+                sys.exit(1)
+
+            # Keep browser open for manual inspection
+            logger.info("Browser will stay open. Press Ctrl+C to close.")
+            await asyncio.sleep(3600)  # Keep open for 1 hour or until interrupted
+
+        except KeyboardInterrupt:
+            logger.info("Application interrupted by user")
+        except Exception as e:
+            logger.error(f"Application error: {e}")
+            raise
+        finally:
+            await browser.close()
+            logger.info("Browser closed")
 
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())
