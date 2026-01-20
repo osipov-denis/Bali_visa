@@ -30,8 +30,28 @@
 - Added configurable threshold (default 15 days)
 - Implemented warning messages when visa needs extension
 - Updated main.py to integrate visa checker after login
+- Added retry logic with 10s/30s/60s delays for data loading
 
-### Next Steps
-- Implement visa extension module (visa_extender.py)
-- Add click on EXTEND action when status is TERBIT
-- Navigate to product-selection page
+### 2026-01-20 - Visa Extender COMPLETED
+- Implemented visa_extender.py module
+- Added check for Status = TERBIT before extension
+- Added search for EXTEND action in dropdown/menu
+- Implemented click on EXTEND link
+- Added navigation to product-selection page
+- Updated main.py to auto-extend if visa needs extension
+- Stops at product-selection page as per PRD requirements
+- PHASE 1 MVP COMPLETED!
+
+### 2026-01-20 - PRD Updated
+- Added Telegram Bot requirements (section 4)
+- Added Passport OCR requirements (section 5)
+- Bot: @iozik_killer_bot for user registration
+- Collect: email, password, passport photo, user photo, return ticket
+- OCR: pytesseract, passporteye for MRZ reading
+- Updated project structure with telegram_bot/ directory
+
+### Next Steps (Phase 2: Telegram Bot)
+- Create telegram_bot/ microservice structure
+- Implement basic bot with python-telegram-bot
+- Add user registration (email/password collection)
+- Add document upload handlers

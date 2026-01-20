@@ -11,6 +11,7 @@ from playwright.async_api import async_playwright
 import yaml
 from auth import VisaAuthenticator
 from visa_checker import VisaChecker
+from visa_extender import VisaExtender
 
 
 def load_config():
@@ -75,19 +76,39 @@ async def main():
             checker = VisaChecker(page, config)
             visa_status = await checker.check_visa_status()
 
-            if visa_status['success']:
-                logger.info(f"Visa check completed: {visa_status['message']}")
-                
-                if visa_status['needs_extension']:
-                    logger.warning("=" * 60)
-                    logger.warning("ACTION REQUIRED: Your visa needs to be extended!")
-                    logger.warning(f"Days remaining: {visa_status['days_until_expiration']}")
-                    logger.warning(f"Expired date: {visa_status['expired_date']}")
-                    logger.warning("=" * 60)
-                else:
-                    logger.info("Your visa is still valid. No action needed.")
-            else:
+            if not visa_status['success']:
                 logger.error(f"Failed to check visa status: {visa_status['message']}")
+                logger.info("Browser will stay open for 10 minutes for manual inspection.")
+                await asyncio.sleep(600)
+                return
+
+            logger.info(f"Visa check completed: {visa_status['message']}")
+
+            # Step 3: If extension needed, offer to extend
+            if visa_status['needs_extension']:
+                logger.warning("=" * 60)
+                logger.warning("ACTION REQUIRED: Your visa needs to be extended!")
+                logger.warning(f"Days remaining: {visa_status['days_until_expiration']}")
+                logger.warning(f"Expired date: {visa_status['expired_date']}")
+                logger.warning("=" * 60)
+                
+                # Auto-proceed with extension if record available
+                if visa_status.get('latest_record'):
+                    logger.info("Proceeding with visa extension...")
+                    
+                    extender = VisaExtender(page, config)
+                    extend_result = await extender.extend_visa(visa_status['latest_record'])
+                    
+                    if extend_result['success']:
+                        logger.info("=" * 60)
+                        logger.info("VISA EXTENSION INITIATED SUCCESSFULLY!")
+                        logger.info(f"Product selection page: {extend_result['product_selection_url']}")
+                        logger.info("Stopping here as per PRD requirements.")
+                        logger.info("=" * 60)
+                    else:
+                        logger.error(f"Failed to extend visa: {extend_result['message']}")
+            else:
+                logger.info("Your visa is still valid. No action needed.")
 
             # Keep browser open for inspection
             logger.info("Browser will stay open for 10 minutes. Press Ctrl+C to close.")
