@@ -2,12 +2,14 @@
 Telegram bot command handlers
 """
 import logging
+import asyncio
 from telegram import Update, ReplyKeyboardMarkup, ReplyKeyboardRemove, KeyboardButton
 from telegram.ext import ContextTypes, ConversationHandler
 
 from database import get_user, create_or_update_user, update_user_step
 from storage import save_file
 from config import PHOTO_REQUIREMENTS
+from passport_ocr import PassportOCR, extract_passport_data
 
 logger = logging.getLogger(__name__)
 
@@ -117,6 +119,12 @@ async def status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     if user.passport_photo_path:
         status_items.append("✅ Фото паспорта: загружено")
+        if user.passport_full_name:
+            status_items.append(f"   └ Имя: {user.passport_full_name}")
+        if user.passport_number:
+            status_items.append(f"   └ Номер: {user.passport_number}")
+        if user.passport_expiry:
+            status_items.append(f"   └ Действителен до: {user.passport_expiry}")
     else:
         status_items.append("❌ Фото паспорта: не загружено")
     
@@ -217,7 +225,7 @@ async def receive_password(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def receive_passport(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Receive passport photo"""
+    """Receive passport photo and extract data with OCR"""
     if update.message.text == "❌ Отмена":
         await update.message.reply_text("Регистрация отменена.", reply_markup=get_main_keyboard())
         return ConversationHandler.END
@@ -246,14 +254,64 @@ async def receive_passport(update: Update, context: ContextTypes.DEFAULT_TYPE):
         extension=extension
     )
     
-    await create_or_update_user(
-        telegram_id=update.effective_user.id,
-        passport_photo_path=filepath,
-        registration_step="passport_done"
-    )
+    # Send processing message
+    processing_msg = await update.message.reply_text("⏳ Обрабатываю паспорт... Это может занять несколько секунд.")
+    
+    # Try to extract passport data with OCR
+    ocr_result = ""
+    try:
+        passport_data = await extract_passport_data(filepath)
+        
+        if passport_data.confidence > 0.3:
+            ocr_result = "\n\n📋 **Извлеченные данные из паспорта:**\n"
+            if passport_data.full_name:
+                ocr_result += f"• Имя: {passport_data.full_name}\n"
+            if passport_data.passport_number:
+                ocr_result += f"• Номер паспорта: {passport_data.passport_number}\n"
+            if passport_data.date_of_birth:
+                ocr_result += f"• Дата рождения: {passport_data.date_of_birth}\n"
+            if passport_data.expiry_date:
+                ocr_result += f"• Срок действия до: {passport_data.expiry_date}\n"
+            if passport_data.nationality:
+                ocr_result += f"• Гражданство: {passport_data.nationality}\n"
+            
+            ocr_result += f"\n_Точность распознавания: {int(passport_data.confidence * 100)}%_"
+            
+            # Save extracted data to database
+            await create_or_update_user(
+                telegram_id=update.effective_user.id,
+                passport_photo_path=filepath,
+                passport_full_name=passport_data.full_name,
+                passport_number=passport_data.passport_number,
+                passport_dob=passport_data.date_of_birth,
+                passport_expiry=passport_data.expiry_date,
+                passport_nationality=passport_data.nationality,
+                registration_step="passport_done"
+            )
+        else:
+            ocr_result = "\n\n⚠️ _Не удалось автоматически распознать данные паспорта. Вы можете ввести их вручную позже._"
+            await create_or_update_user(
+                telegram_id=update.effective_user.id,
+                passport_photo_path=filepath,
+                registration_step="passport_done"
+            )
+    except Exception as e:
+        logger.error(f"OCR error: {e}")
+        ocr_result = "\n\n⚠️ _OCR недоступен. Данные паспорта будут обработаны позже._"
+        await create_or_update_user(
+            telegram_id=update.effective_user.id,
+            passport_photo_path=filepath,
+            registration_step="passport_done"
+        )
+    
+    # Delete processing message
+    try:
+        await processing_msg.delete()
+    except:
+        pass
     
     await update.message.reply_text(
-        "✅ Фото паспорта сохранено!\n\n"
+        f"✅ Фото паспорта сохранено!{ocr_result}\n\n"
         f"{PHOTO_REQUIREMENTS}\n\n"
         "Отправьте своё **фото для визы**:",
         parse_mode="Markdown",
