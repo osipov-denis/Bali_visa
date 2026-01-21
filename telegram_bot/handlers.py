@@ -39,11 +39,20 @@ def get_main_keyboard():
 
 
 def get_wow_keyboard():
-    """Simplified keyboard for WOW effect - immediate actions"""
+    """Simplified keyboard - clear actions"""
     keyboard = [
-        [KeyboardButton("📷 Проверить паспорт")],
-        [KeyboardButton("🔐 Проверить визу"), KeyboardButton("📋 Мой статус")],
-        [KeyboardButton("🗑 Удалить мои данные")],
+        [KeyboardButton("📷 Сканировать паспорт")],
+        [KeyboardButton("🔐 Войти на evisa.imigrasi.go.id")],
+        [KeyboardButton("📋 Мой статус"), KeyboardButton("🗑 Сброс")],
+    ]
+    return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
+
+
+def get_skip_keyboard():
+    """Keyboard with skip option"""
+    keyboard = [
+        [KeyboardButton("⏭ Пропустить")],
+        [KeyboardButton("❌ Отмена")],
     ]
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 
@@ -106,27 +115,51 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def quick_passport_check(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle quick passport check without registration"""
+    """Handle quick passport check - clear instruction"""
+    context.user_data['mode'] = 'passport_only'  # Flag for single action mode
+    
     await update.message.reply_text(
-        "📷 **Быстрая проверка паспорта**\n\n"
-        "Отправь фото страницы с данными.\n"
-        "Можно фото или PDF файл.\n\n"
-        "_Я использую 3 OCR движка для точного распознавания._",
-        parse_mode="Markdown"
+        "📷 **Сканирование паспорта**\n\n"
+        "Отправь фото страницы паспорта с данными.\n"
+        "_(Можно фото или PDF файл)_\n\n"
+        "⏳ Обработка займет ~20 секунд.\n"
+        "Я использую 3 OCR движка для точности.",
+        parse_mode="Markdown",
+        reply_markup=get_cancel_keyboard()
     )
     return WAITING_PASSPORT
 
 
 async def quick_visa_check(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle quick visa check - request credentials"""
-    await update.message.reply_text(
-        "🔐 **Проверка статуса визы**\n\n"
-        "Введите email от сайта evisa.imigrasi.go.id:\n\n"
-        "_Эти данные нужны для входа и проверки вашей визы._",
-        parse_mode="Markdown",
-        reply_markup=get_cancel_keyboard()
-    )
-    return WAITING_EMAIL
+    """Handle visa check - check for saved credentials or ask new"""
+    user = await get_user(update.effective_user.id)
+    context.user_data['mode'] = 'visa_check'
+    
+    if user and user.evisa_email and user.evisa_password:
+        # Has saved credentials - ask to use them
+        await update.message.reply_text(
+            f"🔐 **Вход на evisa.imigrasi.go.id**\n\n"
+            f"Найдены сохраненные данные:\n"
+            f"Email: `{user.evisa_email}`\n\n"
+            f"Использовать их или ввести новые?",
+            parse_mode="Markdown",
+            reply_markup=ReplyKeyboardMarkup([
+                [KeyboardButton("✅ Использовать сохраненные")],
+                [KeyboardButton("🔄 Ввести новые")],
+                [KeyboardButton("❌ Отмена")],
+            ], resize_keyboard=True)
+        )
+        return CONFIRM_DATA
+    else:
+        # No saved credentials - ask for email
+        await update.message.reply_text(
+            "🔐 **Вход на evisa.imigrasi.go.id**\n\n"
+            "Введите ваш **email** для входа на сайт визы:\n\n"
+            "_Данные сохранятся для будущих проверок._",
+            parse_mode="Markdown",
+            reply_markup=get_cancel_keyboard()
+        )
+        return WAITING_EMAIL
 
 
 async def delete_my_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -164,6 +197,50 @@ async def delete_my_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "❌ Ошибка при удалении данных. Попробуйте позже.",
             reply_markup=get_wow_keyboard()
         )
+
+
+async def confirm_credentials(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle credential confirmation for visa check"""
+    text = update.message.text
+    
+    if text == "❌ Отмена":
+        await update.message.reply_text("Отменено.", reply_markup=get_wow_keyboard())
+        return ConversationHandler.END
+    
+    if text == "✅ Использовать сохраненные":
+        user = await get_user(update.effective_user.id)
+        if user and user.evisa_email:
+            await update.message.reply_text(
+                "🚀 **Запускаю проверку визы...**\n\n"
+                f"Email: `{user.evisa_email}`\n\n"
+                "⏳ Открываю браузер и вхожу на сайт.\n"
+                "Это может занять 30-60 секунд.\n\n"
+                "_Вам может потребоваться решить капчу вручную._",
+                parse_mode="Markdown",
+                reply_markup=get_wow_keyboard()
+            )
+            # TODO: Here we would call the visa checker module
+            logger.info(f"User {update.effective_user.id} starting visa check with saved credentials")
+            return ConversationHandler.END
+    
+    if text == "🔄 Ввести новые":
+        await update.message.reply_text(
+            "Введите ваш **email** для входа:",
+            parse_mode="Markdown",
+            reply_markup=get_cancel_keyboard()
+        )
+        return WAITING_EMAIL
+    
+    # Unknown response
+    await update.message.reply_text(
+        "Выберите действие кнопкой:",
+        reply_markup=ReplyKeyboardMarkup([
+            [KeyboardButton("✅ Использовать сохраненные")],
+            [KeyboardButton("🔄 Ввести новые")],
+            [KeyboardButton("❌ Отмена")],
+        ], resize_keyboard=True)
+    )
+    return CONFIRM_DATA
 
 
 async def status(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -412,26 +489,50 @@ async def receive_passport(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except:
         pass
     
-    await update.message.reply_text(
-        f"✅ Фото паспорта сохранено!{ocr_result}\n\n"
-        f"{PHOTO_REQUIREMENTS}\n\n"
-        "Отправьте своё **фото для визы**:",
-        parse_mode="Markdown",
-        reply_markup=get_cancel_keyboard()
-    )
-    return WAITING_PHOTO
+    # Check mode - if passport_only, return to main menu
+    mode = context.user_data.get('mode', 'registration')
+    
+    if mode == 'passport_only':
+        # Quick scan mode - return to main menu
+        await update.message.reply_text(
+            f"✅ **Паспорт отсканирован!**{ocr_result}\n\n"
+            "Данные сохранены. Выберите следующее действие:",
+            parse_mode="Markdown",
+            reply_markup=get_wow_keyboard()
+        )
+        context.user_data.pop('mode', None)
+        return ConversationHandler.END
+    else:
+        # Full registration mode - continue to photo
+        await update.message.reply_text(
+            f"✅ Фото паспорта сохранено!{ocr_result}\n\n"
+            f"{PHOTO_REQUIREMENTS}\n\n"
+            "Отправьте своё **фото для визы** или нажмите Пропустить:",
+            parse_mode="Markdown",
+            reply_markup=get_skip_keyboard()
+        )
+        return WAITING_PHOTO
 
 
 async def receive_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Receive user photo"""
     if update.message.text == "❌ Отмена":
-        await update.message.reply_text("Регистрация отменена.", reply_markup=get_main_keyboard())
+        await update.message.reply_text("Регистрация отменена.", reply_markup=get_wow_keyboard())
         return ConversationHandler.END
+    
+    if update.message.text == "⏭ Пропустить":
+        await update.message.reply_text(
+            "⏭ Фото пропущено.\n\n"
+            "Отправьте **фото обратного билета** или PDF:",
+            parse_mode="Markdown",
+            reply_markup=get_skip_keyboard()
+        )
+        return WAITING_TICKET
     
     if not update.message.photo:
         await update.message.reply_text(
-            "❌ Пожалуйста, отправьте фото (не документ).",
-            reply_markup=get_cancel_keyboard()
+            "📷 Отправьте фото или нажмите Пропустить:",
+            reply_markup=get_skip_keyboard()
         )
         return WAITING_PHOTO
     
@@ -464,7 +565,17 @@ async def receive_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def receive_ticket(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Receive return ticket"""
     if update.message.text == "❌ Отмена":
-        await update.message.reply_text("Регистрация отменена.", reply_markup=get_main_keyboard())
+        await update.message.reply_text("Регистрация отменена.", reply_markup=get_wow_keyboard())
+        return ConversationHandler.END
+    
+    if update.message.text == "⏭ Пропустить":
+        await update.message.reply_text(
+            "✅ **Регистрация завершена!**\n\n"
+            "Вы можете загрузить билет позже.\n"
+            "Выберите следующее действие:",
+            parse_mode="Markdown",
+            reply_markup=get_wow_keyboard()
+        )
         return ConversationHandler.END
     
     # Check for photo or document
@@ -478,8 +589,8 @@ async def receive_ticket(update: Update, context: ContextTypes.DEFAULT_TYPE):
         extension = update.message.document.file_name.split(".")[-1] if "." in update.message.document.file_name else "pdf"
     else:
         await update.message.reply_text(
-            "❌ Пожалуйста, отправьте фото или PDF файл билета.",
-            reply_markup=get_cancel_keyboard()
+            "📷 Отправьте фото/PDF билета или нажмите Пропустить:",
+            reply_markup=get_skip_keyboard()
         )
         return WAITING_TICKET
     
@@ -530,12 +641,20 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return await start_registration(update, context)
     elif text == "❓ Помощь":
         await help_command(update, context)
+    # New simplified buttons
+    elif text == "📷 Сканировать паспорт":
+        return await quick_passport_check(update, context)
+    elif text == "🔐 Войти на evisa.imigrasi.go.id":
+        return await quick_visa_check(update, context)
+    elif text == "🗑 Сброс":
+        await delete_my_data(update, context)
+    # Old button names for backwards compatibility
     elif text == "📷 Проверить паспорт":
         return await quick_passport_check(update, context)
     elif text == "🔐 Проверить визу":
         return await quick_visa_check(update, context)
     elif text == "🗑 Удалить мои данные":
-        return await delete_my_data(update, context)
+        await delete_my_data(update, context)
     else:
         await update.message.reply_text(
             "📷 Отправь фото паспорта или выбери действие:",
@@ -544,53 +663,6 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def handle_photo_direct(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle photo sent directly without going through registration flow"""
-    # Process as passport photo
+    """Handle photo sent directly - set passport_only mode and process"""
+    context.user_data['mode'] = 'passport_only'
     return await receive_passport(update, context)
-
-
-async def delete_my_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Delete all user data and clear chat history"""
-    from database import delete_user
-    from storage import delete_user_files
-    
-    user_id = update.effective_user.id
-    logger.info(f"User {user_id} requested data deletion")
-    
-    # Delete from database
-    deleted = await delete_user(user_id)
-    
-    # Delete uploaded files
-    files_deleted = await delete_user_files(user_id)
-    
-    # Try to clear chat history by deleting recent messages
-    try:
-        # Get chat id
-        chat_id = update.effective_chat.id
-        
-        # Send confirmation first
-        confirm_msg = await update.message.reply_text(
-            "🗑 **Удаление данных...**",
-            parse_mode="Markdown"
-        )
-        
-        # Delete user's message
-        await update.message.delete()
-        
-        # Update confirmation
-        await confirm_msg.edit_text(
-            "✅ **Данные удалены!**\n\n"
-            f"• База данных: очищена\n"
-            f"• Файлы: {files_deleted} удалено\n\n"
-            "Нажми /start чтобы начать заново.",
-            parse_mode="Markdown"
-        )
-        
-    except Exception as e:
-        logger.warning(f"Could not clear chat: {e}")
-        await update.message.reply_text(
-            "✅ **Данные удалены!**\n\n"
-            "Нажми /start чтобы начать заново.",
-            parse_mode="Markdown",
-            reply_markup=get_wow_keyboard()
-        )

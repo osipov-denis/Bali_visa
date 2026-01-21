@@ -30,11 +30,13 @@ from handlers import (
     quick_passport_check,
     quick_visa_check,
     delete_my_data,
+    confirm_credentials,
     WAITING_EMAIL,
     WAITING_PASSWORD,
     WAITING_PASSPORT,
     WAITING_PHOTO,
     WAITING_TICKET,
+    CONFIRM_DATA,
 )
 
 # Configure logging
@@ -51,13 +53,16 @@ def create_application() -> Application:
     # Create application
     application = Application.builder().token(BOT_TOKEN).build()
     
-    # Registration conversation handler - with WOW quick actions
-    registration_conv = ConversationHandler(
+    # Main conversation handler - all user flows
+    main_conv = ConversationHandler(
         entry_points=[
-            # Original registration
+            # Registration flow
             MessageHandler(filters.Regex("^📝 Регистрация$"), start_registration),
             MessageHandler(filters.Regex("^📤 Загрузить документы$"), start_registration),
-            # WOW quick actions
+            # Quick actions (new buttons)
+            MessageHandler(filters.Regex("^📷 Сканировать паспорт$"), quick_passport_check),
+            MessageHandler(filters.Regex("^🔐 Войти на evisa"), quick_visa_check),
+            # Old button names for compatibility
             MessageHandler(filters.Regex("^📷 Проверить паспорт$"), quick_passport_check),
             MessageHandler(filters.Regex("^🔐 Проверить визу$"), quick_visa_check),
         ],
@@ -80,6 +85,9 @@ def create_application() -> Application:
                 MessageHandler(filters.PHOTO | filters.Document.ALL, receive_ticket),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_ticket)
             ],
+            CONFIRM_DATA: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, confirm_credentials)
+            ],
         },
         fallbacks=[
             CommandHandler("cancel", cancel),
@@ -87,15 +95,18 @@ def create_application() -> Application:
         ],
     )
     
-    # Add handlers
+    # Add handlers in order of priority
     application.add_handler(CommandHandler("start", start))
     application.add_handler(CommandHandler("help", help_command))
     application.add_handler(CommandHandler("status", status))
-    application.add_handler(registration_conv)
     
-    # Direct photo handler - for WOW effect (process any photo as passport)
+    # Main conversation handler (must come before generic handlers)
+    application.add_handler(main_conv)
+    
+    # Direct photo handler - process any photo as passport scan
     application.add_handler(MessageHandler(filters.PHOTO, handle_photo_direct))
     
+    # Fallback text handler for menu buttons
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
     
     return application
