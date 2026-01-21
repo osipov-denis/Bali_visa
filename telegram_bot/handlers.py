@@ -200,27 +200,27 @@ async def delete_my_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def confirm_credentials(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle credential confirmation for visa check"""
+    """Handle credential/passport confirmation"""
     text = update.message.text
     
     if text == "❌ Отмена":
         await update.message.reply_text("Отменено.", reply_markup=get_wow_keyboard())
         return ConversationHandler.END
     
+    # Credentials confirmation
     if text == "✅ Использовать сохраненные":
         user = await get_user(update.effective_user.id)
         if user and user.evisa_email:
             await update.message.reply_text(
-                "🚀 **Запускаю проверку визы...**\n\n"
+                "🚀 **Данные готовы к проверке визы!**\n\n"
                 f"Email: `{user.evisa_email}`\n\n"
-                "⏳ Открываю браузер и вхожу на сайт.\n"
-                "Это может занять 30-60 секунд.\n\n"
-                "_Вам может потребоваться решить капчу вручную._",
+                "Для запуска проверки визы используйте команду:\n"
+                "`python run_visa_check.py`\n\n"
+                "Или нажмите кнопку ниже:",
                 parse_mode="Markdown",
                 reply_markup=get_wow_keyboard()
             )
-            # TODO: Here we would call the visa checker module
-            logger.info(f"User {update.effective_user.id} starting visa check with saved credentials")
+            logger.info(f"User {update.effective_user.id} ready for visa check")
             return ConversationHandler.END
     
     if text == "🔄 Ввести новые":
@@ -231,16 +231,31 @@ async def confirm_credentials(update: Update, context: ContextTypes.DEFAULT_TYPE
         )
         return WAITING_EMAIL
     
-    # Unknown response
+    # Passport confirmation
+    if text == "✅ Использовать этот паспорт":
+        await update.message.reply_text(
+            "✅ **Отлично!** Паспорт сохранён.\n\n"
+            "Хотите загрузить **фото для визы**?",
+            parse_mode="Markdown",
+            reply_markup=get_skip_keyboard()
+        )
+        return WAITING_PHOTO
+    
+    if text == "📷 Загрузить новый":
+        context.user_data['mode'] = 'registration'
+        await update.message.reply_text(
+            "📷 Отправьте **новое фото паспорта**:",
+            parse_mode="Markdown",
+            reply_markup=get_cancel_keyboard()
+        )
+        return WAITING_PASSPORT
+    
+    # Unknown response - show available options
     await update.message.reply_text(
         "Выберите действие кнопкой:",
-        reply_markup=ReplyKeyboardMarkup([
-            [KeyboardButton("✅ Использовать сохраненные")],
-            [KeyboardButton("🔄 Ввести новые")],
-            [KeyboardButton("❌ Отмена")],
-        ], resize_keyboard=True)
+        reply_markup=get_wow_keyboard()
     )
-    return CONFIRM_DATA
+    return ConversationHandler.END
 
 
 async def status(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -346,7 +361,7 @@ async def receive_email(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def receive_password(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Receive password from user"""
     if update.message.text == "❌ Отмена":
-        await update.message.reply_text("Регистрация отменена.", reply_markup=get_main_keyboard())
+        await update.message.reply_text("Регистрация отменена.", reply_markup=get_wow_keyboard())
         return ConversationHandler.END
     
     password = update.message.text.strip()
@@ -364,14 +379,55 @@ async def receive_password(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except:
         pass
     
-    await update.message.reply_text(
-        "✅ Пароль сохранён!\n\n"
-        "Теперь загрузите **фото страницы паспорта** с вашими данными.\n"
-        "Можно отправить фото или PDF файл.",
-        parse_mode="Markdown",
-        reply_markup=get_cancel_keyboard()
-    )
-    return WAITING_PASSPORT
+    # Check if passport already exists
+    user = await get_user(update.effective_user.id)
+    mode = context.user_data.get('mode', 'registration')
+    
+    if mode == 'visa_check':
+        # Visa check mode - go directly to visa check
+        await update.message.reply_text(
+            "✅ **Данные сохранены!**\n\n"
+            f"Email: `{user.evisa_email}`\n\n"
+            "🚀 Теперь можно проверить визу.\n"
+            "Нажмите кнопку для запуска:",
+            parse_mode="Markdown",
+            reply_markup=get_wow_keyboard()
+        )
+        context.user_data.pop('mode', None)
+        return ConversationHandler.END
+    
+    if user and user.passport_photo_path:
+        # Passport exists - ask to use it or upload new
+        passport_info = ""
+        if user.passport_full_name:
+            passport_info += f"• ФИО: `{user.passport_full_name}`\n"
+        if user.passport_number:
+            passport_info += f"• Номер: `{user.passport_number}`\n"
+        if user.passport_expiry:
+            passport_info += f"• До: `{user.passport_expiry}`\n"
+        
+        await update.message.reply_text(
+            f"✅ Пароль сохранён!\n\n"
+            f"📋 **Найден загруженный паспорт:**\n{passport_info}\n"
+            "Использовать его или загрузить новый?",
+            parse_mode="Markdown",
+            reply_markup=ReplyKeyboardMarkup([
+                [KeyboardButton("✅ Использовать этот паспорт")],
+                [KeyboardButton("📷 Загрузить новый")],
+                [KeyboardButton("❌ Отмена")],
+            ], resize_keyboard=True)
+        )
+        return CONFIRM_DATA
+    else:
+        # No passport - ask to upload
+        await update.message.reply_text(
+            "✅ Пароль сохранён!\n\n"
+            "Теперь загрузите **фото страницы паспорта** с вашими данными.\n"
+            "_(Можно отправить фото или PDF файл)_",
+            parse_mode="Markdown",
+            reply_markup=get_skip_keyboard()
+        )
+        return WAITING_PASSPORT
 
 
 async def receive_passport(update: Update, context: ContextTypes.DEFAULT_TYPE):
