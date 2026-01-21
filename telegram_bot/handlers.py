@@ -38,6 +38,15 @@ def get_main_keyboard():
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 
 
+def get_wow_keyboard():
+    """Simplified keyboard for WOW effect - immediate actions"""
+    keyboard = [
+        [KeyboardButton("📷 Проверить паспорт")],
+        [KeyboardButton("🔐 Проверить визу"), KeyboardButton("📋 Мой статус")],
+    ]
+    return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
+
+
 def get_cancel_keyboard():
     """Get keyboard with cancel button"""
     keyboard = [[KeyboardButton("❌ Отмена")]]
@@ -45,7 +54,7 @@ def get_cancel_keyboard():
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle /start command"""
+    """Handle /start command - simplified for WOW effect"""
     user = update.effective_user
     logger.info(f"User {user.id} started the bot")
     
@@ -55,47 +64,68 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         telegram_username=user.username
     )
     
+    # Simplified welcome - immediate action
     welcome_message = f"""
-👋 Привет, {user.first_name}!
+🇮🇩 **Виза в Индонезию - Автопродление**
 
-Я бот для помощи с продлением визы в Индонезию 🇮🇩
+Привет, {user.first_name}! 
 
-Я помогу вам:
-• Зарегистрироваться в системе
-• Загрузить необходимые документы
-• Отслеживать статус визы
+**Попробуй прямо сейчас:**
+📷 Отправь фото паспорта - я за 20 сек считаю все данные!
 
-Выберите действие из меню ниже:
+Или выбери действие:
 """
     
     await update.message.reply_text(
         welcome_message,
-        reply_markup=get_main_keyboard()
+        parse_mode="Markdown",
+        reply_markup=get_wow_keyboard()
     )
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handle /help command"""
     help_text = """
-📖 **Справка по боту**
+📖 **Как это работает**
 
-**Команды:**
-/start - Начать работу с ботом
-/status - Проверить статус регистрации
-/help - Показать эту справку
+**Шаг 1: Проверь паспорт** 📷
+Отправь фото - я считаю все данные за 20 сек!
 
-**Для продления визы нужно:**
-1. Зарегистрироваться (email и пароль от evisa.imigrasi.go.id)
-2. Загрузить фото паспорта
-3. Загрузить своё фото
-4. Загрузить обратный билет
+**Шаг 2: Проверь визу** 🔐
+Введи логин/пароль от evisa.imigrasi.go.id
+Я покажу когда нужно продлевать.
 
-После загрузки всех документов система автоматически проверит вашу визу.
+**Шаг 3: Автопродление** 🚀
+Я сам заполню формы и напомню о сроках.
 
-**Контакт поддержки:**
-@support_username
+**Быстрый старт:**
+Просто отправь фото паспорта прямо сейчас!
 """
     await update.message.reply_text(help_text, parse_mode="Markdown")
+
+
+async def quick_passport_check(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle quick passport check without registration"""
+    await update.message.reply_text(
+        "📷 **Быстрая проверка паспорта**\n\n"
+        "Отправь фото страницы с данными.\n"
+        "Можно фото или PDF файл.\n\n"
+        "_Я использую 3 OCR движка для точного распознавания._",
+        parse_mode="Markdown"
+    )
+    return WAITING_PASSPORT
+
+
+async def quick_visa_check(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle quick visa check - request credentials"""
+    await update.message.reply_text(
+        "🔐 **Проверка статуса визы**\n\n"
+        "Введите email от сайта evisa.imigrasi.go.id:\n\n"
+        "_Эти данные нужны для входа и проверки вашей визы._",
+        parse_mode="Markdown",
+        reply_markup=get_cancel_keyboard()
+    )
+    return WAITING_EMAIL
 
 
 async def status(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -295,12 +325,16 @@ async def receive_passport(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 ocr_result += f"• Номер паспорта: `{passport_data.passport_number}`\n"
             if passport_data.date_of_birth:
                 ocr_result += f"• Дата рождения: `{passport_data.date_of_birth}`\n"
-            if passport_data.expiry_date:
-                ocr_result += f"• Срок действия до: `{passport_data.expiry_date}`\n"
             if passport_data.nationality:
                 ocr_result += f"• Гражданство: `{passport_data.nationality}`\n"
             if passport_data.sex:
                 ocr_result += f"• Пол: `{'Мужской' if passport_data.sex == 'M' else 'Женский'}`\n"
+            if passport_data.place_of_birth:
+                ocr_result += f"• Место рождения: `{passport_data.place_of_birth}`\n"
+            if passport_data.issuing_authority:
+                ocr_result += f"• Выдан: `{passport_data.issuing_authority}`\n"
+            if passport_data.expiry_date:
+                ocr_result += f"• Действителен до: `{passport_data.expiry_date}`\n"
             
             # Engines info
             working = [e for e, d in result.engine_results.items() if d.confidence > 0]
@@ -458,8 +492,18 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return await start_registration(update, context)
     elif text == "❓ Помощь":
         await help_command(update, context)
+    elif text == "📷 Проверить паспорт":
+        return await quick_passport_check(update, context)
+    elif text == "🔐 Проверить визу":
+        return await quick_visa_check(update, context)
     else:
         await update.message.reply_text(
-            "Используйте кнопки меню или команду /help",
-            reply_markup=get_main_keyboard()
+            "📷 Отправь фото паспорта или выбери действие:",
+            reply_markup=get_wow_keyboard()
         )
+
+
+async def handle_photo_direct(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle photo sent directly without going through registration flow"""
+    # Process as passport photo
+    return await receive_passport(update, context)

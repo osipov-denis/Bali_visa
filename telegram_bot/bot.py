@@ -26,6 +26,9 @@ from handlers import (
     receive_ticket,
     cancel,
     handle_text,
+    handle_photo_direct,
+    quick_passport_check,
+    quick_visa_check,
     WAITING_EMAIL,
     WAITING_PASSWORD,
     WAITING_PASSPORT,
@@ -47,11 +50,15 @@ def create_application() -> Application:
     # Create application
     application = Application.builder().token(BOT_TOKEN).build()
     
-    # Registration conversation handler
+    # Registration conversation handler - with WOW quick actions
     registration_conv = ConversationHandler(
         entry_points=[
+            # Original registration
             MessageHandler(filters.Regex("^📝 Регистрация$"), start_registration),
             MessageHandler(filters.Regex("^📤 Загрузить документы$"), start_registration),
+            # WOW quick actions
+            MessageHandler(filters.Regex("^📷 Проверить паспорт$"), quick_passport_check),
+            MessageHandler(filters.Regex("^🔐 Проверить визу$"), quick_visa_check),
         ],
         states={
             WAITING_EMAIL: [
@@ -84,6 +91,10 @@ def create_application() -> Application:
     application.add_handler(CommandHandler("help", help_command))
     application.add_handler(CommandHandler("status", status))
     application.add_handler(registration_conv)
+    
+    # Direct photo handler - for WOW effect (process any photo as passport)
+    application.add_handler(MessageHandler(filters.PHOTO, handle_photo_direct))
+    
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
     
     return application

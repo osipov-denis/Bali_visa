@@ -42,8 +42,11 @@ class PassportData:
     passport_number: Optional[str] = None
     nationality: Optional[str] = None
     date_of_birth: Optional[str] = None
+    place_of_birth: Optional[str] = None  # Место рождения
     sex: Optional[str] = None
     expiry_date: Optional[str] = None
+    issue_date: Optional[str] = None  # Дата выдачи
+    issuing_authority: Optional[str] = None  # Выдавший орган
     issuing_country: Optional[str] = None
     mrz_line1: Optional[str] = None
     mrz_line2: Optional[str] = None
@@ -109,8 +112,9 @@ class OCRResult:
         lines.append(f"Time: {self.total_processing_time:.2f}s")
         lines.append("")
         
-        # Table header
-        fields = ['passport_number', 'full_name', 'date_of_birth', 'expiry_date', 'nationality', 'sex']
+        # Table header - all fields
+        fields = ['passport_number', 'full_name', 'date_of_birth', 'expiry_date', 
+                  'nationality', 'sex', 'place_of_birth', 'issuing_authority']
         all_engines = list(self.engine_results.keys())
         
         lines.append("-" * 85)
@@ -375,6 +379,57 @@ def parse_general_text(text: str) -> PassportData:
     elif '7F32' in text_clean or 'F32' in text_clean:
         data.sex = 'F'
     
+    # === PLACE OF BIRTH ===
+    # Look for patterns like "ЧУВАШСКАЯ АССР / USSR" or "4YBAWCKAA ACCP"
+    place_patterns = [
+        r'([A-Z0-9]+\s*(?:ACCP|АССР|ОБЛАСТЬ|ОБЛ|КРАЙ))\s*[/\\]?\s*(?:USSR)?',
+        r'([A-ZА-ЯЁ]+\s*(?:АССР|ОБЛАСТЬ|ОБЛ|КРАЙ|РЕСПУБЛИКА))',
+        r'(?:PLACE\s*O[FL]\s*(?:BIRTH|NLRTH))[:\s]*([A-Z0-9\s/]+?)(?:\n|DATE|$)',
+    ]
+    for p in place_patterns:
+        m = re.search(p, text_clean)
+        if m:
+            place = m.group(1).strip()
+            if len(place) > 3:
+                # Clean up OCR artifacts
+                place = place.replace('4Y', 'ЧУ').replace('0', 'О').replace('ACCP', 'АССР')
+                data.place_of_birth = place
+                break
+    
+    # Fallback: look for USSR
+    if not data.place_of_birth and ('USSR' in text_clean or 'USSF' in text_clean):
+        # Find text before USSR
+        ussr_match = re.search(r'([A-Z0-9]+)\s*[/\\]?\s*U[S5]{2}[RF]', text_clean)
+        if ussr_match:
+            place = ussr_match.group(1).strip()
+            data.place_of_birth = place + ' / USSR'
+    
+    # === ISSUING AUTHORITY ===
+    # Look for patterns like "МВД 21012" or "MBA 21012"
+    authority_patterns = [
+        r'(M[BВ][AД]\s*\d{4,6})',  # MBA 21012 or МВД 21012
+        r'((?:МВД|ФМС|УФМС|ГУВМ|МИД)[А-ЯЁ\s]*\d+)',
+        r'(\d{3}[\s\-]\d{3})',  # Code like 770-025
+    ]
+    for p in authority_patterns:
+        m = re.search(p, text_clean)
+        if m:
+            authority = m.group(1).strip()
+            # Clean up OCR artifacts
+            authority = authority.replace('MBA', 'МВД').replace('MBД', 'МВД')
+            if len(authority) > 2:
+                data.issuing_authority = authority
+                break
+    
+    # === ISSUE DATE ===
+    # Usually second date after DOB
+    if len(dates) >= 2 and data.date_of_birth:
+        # Issue date is typically between DOB and expiry
+        for date in dates:
+            if date != data.date_of_birth and date != data.expiry_date:
+                data.issue_date = date.replace('/', '.')
+                break
+    
     return data
 
 
@@ -387,11 +442,74 @@ def parse_passport_data(text: str) -> PassportData:
     mrz_data = parse_mrz(text)
     if mrz_data and mrz_data.confidence > 0.5:
         mrz_data.raw_text = text
+        # Also extract additional fields from general text
+        extra = parse_extra_fields(text)
+        if extra.place_of_birth:
+            mrz_data.place_of_birth = extra.place_of_birth
+        if extra.issuing_authority:
+            mrz_data.issuing_authority = extra.issuing_authority
+        if extra.issue_date:
+            mrz_data.issue_date = extra.issue_date
         return mrz_data
     
     # Fallback to general parsing
     data = parse_general_text(text)
     data.raw_text = text
+    return data
+
+
+def parse_extra_fields(text: str) -> PassportData:
+    """Extract additional fields (place, authority) from OCR text"""
+    data = PassportData()
+    text_upper = text.upper()
+    text_clean = ' '.join(text_upper.split())
+    
+    # === PLACE OF BIRTH ===
+    place_patterns = [
+        r'([A-Z0-9]+\s*(?:ACCP|АССР|ОБЛАСТЬ|ОБЛ|КРАЙ))',
+        r'([A-ZА-ЯЁ]+\s*(?:АССР|ОБЛАСТЬ|ОБЛ|КРАЙ|РЕСПУБЛИКА))',
+    ]
+    for p in place_patterns:
+        m = re.search(p, text_clean)
+        if m:
+            place = m.group(1).strip()
+            if len(place) > 3:
+                # Clean OCR artifacts
+                place = place.replace('4Y', 'ЧУ').replace('0', 'О')
+                place = place.replace('ACCP', 'АССР').replace('AWCKAA', 'АШСКАЯ')
+                data.place_of_birth = place
+                break
+    
+    # Fallback: USSR pattern
+    if not data.place_of_birth:
+        m = re.search(r'([A-Z0-9]+)\s*[/\\]?\s*U[S5]{2}[RF]', text_clean)
+        if m:
+            place = m.group(1).strip()
+            data.place_of_birth = place + ' / USSR'
+    
+    # === ISSUING AUTHORITY ===
+    authority_patterns = [
+        r'(MB[AД]\s*\d{4,6})',  # MBA 21012
+        r'(МВД\s*\d{4,6})',
+        r'(ФМС\s*\d+)',
+        r'(\d{3}[\s\-]\d{3})',  # Code like 770-025
+    ]
+    for p in authority_patterns:
+        m = re.search(p, text_clean)
+        if m:
+            authority = m.group(1).strip()
+            # Clean OCR
+            authority = authority.replace('MBA', 'МВД').replace('MBД', 'МВД')
+            data.issuing_authority = authority
+            break
+    
+    # === ISSUE DATE ===
+    # Look for date after authority
+    dates = re.findall(r'(\d{2}[./]\d{2}[./]\d{4})', text_clean)
+    if len(dates) >= 2:
+        # Issue date is typically the second date
+        data.issue_date = dates[1].replace('/', '.')
+    
     return data
 
 
@@ -559,7 +677,8 @@ def majority_vote(engine_results: Dict[str, PassportData]) -> OCRResult:
         return result
     
     fields = ['passport_number', 'full_name', 'surname', 'given_names',
-              'nationality', 'date_of_birth', 'sex', 'expiry_date', 'issuing_country']
+              'nationality', 'date_of_birth', 'sex', 'expiry_date', 'issuing_country',
+              'place_of_birth', 'issuing_authority', 'issue_date']
     
     final = PassportData()
     field_agreements = {}  # Track which fields have multi-engine agreement
@@ -757,6 +876,89 @@ def save_result(result: OCRResult, output_path: str):
 
 
 # ============================================================================
+# BUILT-IN SELF TEST
+# ============================================================================
+
+def run_self_test(test_dir: str = None):
+    """
+    Run built-in self test on test files.
+    Use this to verify OCR module after any changes.
+    """
+    from pathlib import Path
+    
+    if test_dir is None:
+        # Default test directory
+        test_dir = Path(__file__).parent.parent / "tests" / "OCR_test"
+    else:
+        test_dir = Path(test_dir)
+    
+    if not test_dir.exists():
+        logger.error(f"Test directory not found: {test_dir}")
+        return False
+    
+    print("=" * 70)
+    print("OCR MODULE SELF-TEST")
+    print("=" * 70)
+    print(f"Test directory: {test_dir}")
+    
+    # Find passport files
+    test_files = list(test_dir.glob("passport*.jpg")) + list(test_dir.glob("passport*.pdf"))
+    
+    if not test_files:
+        print("No passport test files found")
+        return False
+    
+    print(f"Found {len(test_files)} test files")
+    print()
+    
+    passed = 0
+    failed = 0
+    
+    for f in test_files[:3]:  # Test first 3 files
+        print(f"Testing: {f.name}")
+        try:
+            result = extract_passport_data(str(f), engines=['easyocr', 'doctr', 'rapidocr'])
+            
+            # Check critical fields
+            checks = {
+                'passport_number': result.final.passport_number is not None,
+                'nationality': result.final.nationality is not None,
+                'verified': result.is_verified(),
+                'confidence > 50%': result.final.confidence > 0.5,
+            }
+            
+            all_pass = all(checks.values())
+            status = "PASS" if all_pass else "FAIL"
+            
+            print(f"  Passport: {result.final.passport_number or 'N/A'}")
+            print(f"  Name: {result.final.full_name or 'N/A'}")
+            print(f"  DOB: {result.final.date_of_birth or 'N/A'}")
+            print(f"  Place: {result.final.place_of_birth or 'N/A'}")
+            print(f"  Authority: {result.final.issuing_authority or 'N/A'}")
+            print(f"  Verified: {result.is_verified()}")
+            print(f"  Confidence: {result.final.confidence:.0%}")
+            print(f"  Engines: {len([e for e,d in result.engine_results.items() if d.confidence > 0])}/3")
+            print(f"  Result: [{status}]")
+            print()
+            
+            if all_pass:
+                passed += 1
+            else:
+                failed += 1
+                
+        except Exception as e:
+            print(f"  ERROR: {e}")
+            failed += 1
+            print()
+    
+    print("=" * 70)
+    print(f"SELF-TEST COMPLETE: {passed} passed, {failed} failed")
+    print("=" * 70)
+    
+    return failed == 0
+
+
+# ============================================================================
 # CLI
 # ============================================================================
 
@@ -768,7 +970,12 @@ if __name__ == "__main__":
     
     if len(sys.argv) < 2:
         print(f"Usage: python {sys.argv[0]} <image_or_pdf_path>")
+        print(f"       python {sys.argv[0]} --test  # Run self-test")
         sys.exit(1)
+    
+    if sys.argv[1] == "--test":
+        success = run_self_test()
+        sys.exit(0 if success else 1)
     
     file_path = sys.argv[1]
     if not os.path.exists(file_path):
