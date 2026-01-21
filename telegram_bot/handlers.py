@@ -9,7 +9,12 @@ from telegram.ext import ContextTypes, ConversationHandler
 from database import get_user, create_or_update_user, update_user_step
 from storage import save_file
 from config import PHOTO_REQUIREMENTS
-from passport_ocr import PassportOCR, extract_passport_data
+
+# Import OCR from parent directory
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent.parent / "OCR"))
+from passport_ocr import extract_passport_data as ocr_extract
 
 logger = logging.getLogger(__name__)
 
@@ -255,27 +260,52 @@ async def receive_passport(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
     
     # Send processing message
-    processing_msg = await update.message.reply_text("⏳ Обрабатываю паспорт... Это может занять несколько секунд.")
+    processing_msg = await update.message.reply_text(
+        "⏳ Обрабатываю паспорт тремя OCR движками...\n"
+        "Это может занять 20-30 секунд."
+    )
     
-    # Try to extract passport data with OCR
+    # Try to extract passport data with OCR (3 engines)
     ocr_result = ""
+    ocr_verified = False
     try:
-        passport_data = await extract_passport_data(filepath)
+        # Run OCR in thread pool to not block
+        import concurrent.futures
+        with concurrent.futures.ThreadPoolExecutor() as pool:
+            loop = asyncio.get_event_loop()
+            result = await loop.run_in_executor(
+                pool, 
+                lambda: ocr_extract(filepath, engines=['easyocr', 'doctr', 'rapidocr'])
+            )
+        
+        passport_data = result.final
+        ocr_verified = result.is_verified()
         
         if passport_data.confidence > 0.3:
-            ocr_result = "\n\n📋 **Извлеченные данные из паспорта:**\n"
-            if passport_data.full_name:
-                ocr_result += f"• Имя: {passport_data.full_name}\n"
-            if passport_data.passport_number:
-                ocr_result += f"• Номер паспорта: {passport_data.passport_number}\n"
-            if passport_data.date_of_birth:
-                ocr_result += f"• Дата рождения: {passport_data.date_of_birth}\n"
-            if passport_data.expiry_date:
-                ocr_result += f"• Срок действия до: {passport_data.expiry_date}\n"
-            if passport_data.nationality:
-                ocr_result += f"• Гражданство: {passport_data.nationality}\n"
+            # Verification status
+            if ocr_verified:
+                ocr_result = "\n\n✅ **ДАННЫЕ ПОДТВЕРЖДЕНЫ** (2+ OCR движка согласны)\n"
+            else:
+                ocr_result = "\n\n⚠️ **Данные распознаны** (требуется проверка)\n"
             
-            ocr_result += f"\n_Точность распознавания: {int(passport_data.confidence * 100)}%_"
+            ocr_result += "\n📋 **Извлеченные данные из паспорта:**\n"
+            if passport_data.full_name:
+                ocr_result += f"• ФИО: `{passport_data.full_name}`\n"
+            if passport_data.passport_number:
+                ocr_result += f"• Номер паспорта: `{passport_data.passport_number}`\n"
+            if passport_data.date_of_birth:
+                ocr_result += f"• Дата рождения: `{passport_data.date_of_birth}`\n"
+            if passport_data.expiry_date:
+                ocr_result += f"• Срок действия до: `{passport_data.expiry_date}`\n"
+            if passport_data.nationality:
+                ocr_result += f"• Гражданство: `{passport_data.nationality}`\n"
+            if passport_data.sex:
+                ocr_result += f"• Пол: `{'Мужской' if passport_data.sex == 'M' else 'Женский'}`\n"
+            
+            # Engines info
+            working = [e for e, d in result.engine_results.items() if d.confidence > 0]
+            ocr_result += f"\n_Движки: {', '.join(working)} ({len(working)}/3)_\n"
+            ocr_result += f"_Точность: {int(passport_data.confidence * 100)}%_"
             
             # Save extracted data to database
             await create_or_update_user(

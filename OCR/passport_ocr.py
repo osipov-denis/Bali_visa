@@ -421,6 +421,31 @@ def run_easyocr(image_path: str) -> PassportData:
     return data
 
 
+def run_rapidocr(image_path: str) -> PassportData:
+    """Run RapidOCR engine (ONNX, very fast and lightweight)"""
+    start = time.time()
+    data = PassportData(engine='rapidocr')
+    
+    try:
+        from rapidocr_onnxruntime import RapidOCR
+        
+        ocr = RapidOCR()
+        result, _ = ocr(image_path)
+        
+        if result:
+            text = '\n'.join([line[1] for line in result])
+            data = parse_passport_data(text)
+            data.engine = 'rapidocr'
+            data.raw_text = text
+    except ImportError:
+        logger.warning("RapidOCR not installed. Install with: pip install rapidocr-onnxruntime")
+    except Exception as e:
+        logger.error(f"RapidOCR error: {e}")
+    
+    data.processing_time = time.time() - start
+    return data
+
+
 def run_doctr(image_path: str) -> PassportData:
     """Run docTR OCR engine (TensorFlow/PyTorch, no system deps)"""
     start = time.time()
@@ -637,7 +662,7 @@ def extract_passport_data(
     logger.info(f"Processing: {file_path}")
     
     if engines is None:
-        engines = ['easyocr', 'doctr', 'tesseract']
+        engines = ['easyocr', 'doctr', 'rapidocr']
     
     # Prepare image
     if preprocess:
@@ -649,6 +674,7 @@ def extract_passport_data(
     engine_funcs = {
         'easyocr': run_easyocr,
         'doctr': run_doctr,
+        'rapidocr': run_rapidocr,
         'paddleocr': run_paddleocr,
         'tesseract': run_tesseract
     }
@@ -666,7 +692,62 @@ def extract_passport_data(
     combined = majority_vote(results)
     combined.total_processing_time = time.time() - start
     
+    # Log complexity stats
+    log_complexity_stats(combined)
+    
     return combined
+
+
+# Engine complexity estimates (relative)
+ENGINE_COMPLEXITY = {
+    'easyocr': {'model_size_mb': 100, 'ram_mb': 500, 'gpu_benefit': 'high', 'speed': 'medium'},
+    'doctr': {'model_size_mb': 60, 'ram_mb': 400, 'gpu_benefit': 'high', 'speed': 'medium'},
+    'rapidocr': {'model_size_mb': 15, 'ram_mb': 150, 'gpu_benefit': 'none', 'speed': 'fast'},
+    'paddleocr': {'model_size_mb': 50, 'ram_mb': 300, 'gpu_benefit': 'high', 'speed': 'fast'},
+    'tesseract': {'model_size_mb': 5, 'ram_mb': 100, 'gpu_benefit': 'none', 'speed': 'fast'},
+}
+
+
+def log_complexity_stats(result: OCRResult):
+    """Log computational complexity statistics"""
+    logger.info("=" * 60)
+    logger.info("OCR COMPLEXITY ANALYSIS")
+    logger.info("=" * 60)
+    
+    total_time = result.total_processing_time
+    working_engines = [e for e, d in result.engine_results.items() if d.confidence > 0]
+    
+    logger.info(f"Total processing time: {total_time:.2f}s")
+    logger.info(f"Working engines: {len(working_engines)}/3")
+    logger.info("")
+    logger.info("Engine breakdown:")
+    
+    total_ram = 0
+    total_model_size = 0
+    
+    for eng, data in result.engine_results.items():
+        status = "OK" if data.confidence > 0 else "FAIL"
+        time_pct = (data.processing_time / total_time * 100) if total_time > 0 else 0
+        
+        complexity = ENGINE_COMPLEXITY.get(eng, {})
+        model_mb = complexity.get('model_size_mb', 0)
+        ram_mb = complexity.get('ram_mb', 0)
+        speed = complexity.get('speed', 'unknown')
+        
+        logger.info(f"  {eng:12} | {data.processing_time:5.1f}s ({time_pct:4.1f}%) | "
+                   f"RAM: {ram_mb:4}MB | Model: {model_mb:3}MB | Speed: {speed:6} | [{status}]")
+        
+        if data.confidence > 0:
+            total_ram += ram_mb
+            total_model_size += model_mb
+    
+    logger.info("")
+    logger.info(f"Resource usage estimate:")
+    logger.info(f"  Total RAM peak: ~{total_ram}MB (engines run sequentially)")
+    logger.info(f"  Total model size: ~{total_model_size}MB")
+    logger.info(f"  Verification: {'PASSED' if result.is_verified() else 'SINGLE ENGINE'}")
+    logger.info(f"  Final confidence: {result.final.confidence:.1%}")
+    logger.info("=" * 60)
 
 
 def save_result(result: OCRResult, output_path: str):
