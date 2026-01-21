@@ -72,6 +72,7 @@ class OCRResult:
     total_processing_time: float = 0.0
     engines_used: List[str] = field(default_factory=list)
     best_engine: str = ""
+    verification: Dict[str, Any] = field(default_factory=dict)
     
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -80,46 +81,70 @@ class OCRResult:
             'agreement_score': self.agreement_score,
             'engines_used': self.engines_used,
             'best_engine': self.best_engine,
-            'total_time': self.total_processing_time
+            'total_time': self.total_processing_time,
+            'verification': self.verification
         }
     
+    def is_verified(self) -> bool:
+        """Check if result is verified by 2+ engines"""
+        critical = ['passport_number', 'full_name']
+        for f in critical:
+            if f in self.verification and self.verification[f].get('agreed'):
+                return True
+        return False
+    
     def to_report(self) -> str:
-        """Generate comparison report"""
+        """Generate comparison report with verification status"""
         lines = []
         lines.append("=" * 70)
         lines.append("OCR COMPARISON REPORT")
         lines.append("=" * 70)
-        lines.append(f"Engines: {', '.join(self.engines_used)}")
+        
+        # Working engines
+        working = [e for e, d in self.engine_results.items() if d.confidence > 0]
+        lines.append(f"Engines working: {len(working)}/{len(self.engine_results)} ({', '.join(working) or 'none'})")
         lines.append(f"Best engine: {self.best_engine}")
         lines.append(f"Agreement: {self.agreement_score:.1%}")
+        lines.append(f"VERIFIED: {'YES (2+ engines agree)' if self.is_verified() else 'NO (single engine)'}")
         lines.append(f"Time: {self.total_processing_time:.2f}s")
         lines.append("")
         
         # Table header
         fields = ['passport_number', 'full_name', 'date_of_birth', 'expiry_date', 'nationality', 'sex']
-        lines.append("-" * 70)
+        all_engines = list(self.engine_results.keys())
+        
+        lines.append("-" * 85)
         header = f"{'Field':<18}"
-        for eng in self.engines_used:
-            header += f" | {eng[:12]:<12}"
-        header += f" | {'FINAL':<12}"
+        for eng in all_engines:
+            header += f" | {eng[:10]:<10}"
+        header += f" | {'FINAL':<10} | {'VERIFY':<6}"
         lines.append(header)
-        lines.append("-" * 70)
+        lines.append("-" * 85)
         
         for f in fields:
             row = f"{f:<18}"
-            for eng in self.engines_used:
+            for eng in all_engines:
                 val = getattr(self.engine_results.get(eng, PassportData()), f, None) or "-"
-                row += f" | {str(val)[:12]:<12}"
+                row += f" | {str(val)[:10]:<10}"
             final_val = getattr(self.final, f, None) or "-"
-            row += f" | {str(final_val)[:12]:<12}"
+            row += f" | {str(final_val)[:10]:<10}"
+            
+            # Verification mark
+            if f in self.verification and self.verification[f].get('agreed'):
+                row += f" | {'OK':<6}"
+            elif f in self.verification:
+                row += f" | {'1eng':<6}"
+            else:
+                row += f" | {'-':<6}"
             lines.append(row)
         
-        lines.append("-" * 70)
+        lines.append("-" * 85)
         lines.append("")
-        lines.append("Confidence scores:")
-        for eng in self.engines_used:
+        lines.append("Engine details:")
+        for eng in all_engines:
             r = self.engine_results.get(eng, PassportData())
-            lines.append(f"  {eng}: {r.confidence:.1%} ({r.processing_time:.2f}s)")
+            status = "OK" if r.confidence > 0 else "FAILED"
+            lines.append(f"  {eng}: {r.confidence:.1%} ({r.processing_time:.2f}s) [{status}]")
         lines.append(f"  FINAL: {self.final.confidence:.1%}")
         lines.append("=" * 70)
         
@@ -396,35 +421,41 @@ def run_easyocr(image_path: str) -> PassportData:
     return data
 
 
-def run_surya(image_path: str) -> PassportData:
-    """Run Surya OCR engine (modern, accurate)"""
+def run_doctr(image_path: str) -> PassportData:
+    """Run docTR OCR engine (TensorFlow/PyTorch, no system deps)"""
     start = time.time()
-    data = PassportData(engine='surya')
+    data = PassportData(engine='doctr')
     
     try:
-        from surya.ocr import run_ocr
-        from surya.model.detection.model import load_model as load_det_model, load_processor as load_det_processor
-        from surya.model.recognition.model import load_model as load_rec_model
-        from surya.model.recognition.processor import load_processor as load_rec_processor
-        from PIL import Image
+        from doctr.io import DocumentFile
+        from doctr.models import ocr_predictor
         
-        # Load models (cached after first load)
-        det_processor, det_model = load_det_processor(), load_det_model()
-        rec_model, rec_processor = load_rec_model(), load_rec_processor()
+        # Load model (cached after first load)
+        model = ocr_predictor(pretrained=True)
+        
+        # Load document
+        doc = DocumentFile.from_images(image_path)
         
         # Run OCR
-        img = Image.open(image_path)
-        results = run_ocr([img], [["en"]], det_model, det_processor, rec_model, rec_processor)
+        result = model(doc)
         
-        if results and results[0].text_lines:
-            text = '\n'.join([line.text for line in results[0].text_lines])
+        # Extract text
+        text_parts = []
+        for page in result.pages:
+            for block in page.blocks:
+                for line in block.lines:
+                    line_text = ' '.join([word.value for word in line.words])
+                    text_parts.append(line_text)
+        
+        text = '\n'.join(text_parts)
+        if text:
             data = parse_passport_data(text)
-            data.engine = 'surya'
+            data.engine = 'doctr'
             data.raw_text = text
     except ImportError:
-        logger.warning("Surya not installed. Install with: pip install surya-ocr")
+        logger.warning("docTR not installed. Install with: pip install python-doctr[torch]")
     except Exception as e:
-        logger.error(f"Surya error: {e}")
+        logger.error(f"docTR error: {e}")
     
     data.processing_time = time.time() - start
     return data
@@ -487,10 +518,17 @@ def run_tesseract(image_path: str) -> PassportData:
 # ============================================================================
 
 def majority_vote(engine_results: Dict[str, PassportData]) -> OCRResult:
-    """Combine results using majority voting"""
+    """
+    Combine results using majority voting.
+    Requires at least 2 engines to agree for high confidence.
+    """
     result = OCRResult()
     result.engine_results = engine_results
     result.engines_used = list(engine_results.keys())
+    
+    # Count working engines (confidence > 0)
+    working_engines = [e for e, d in engine_results.items() if d.confidence > 0]
+    result.engines_used = working_engines if working_engines else list(engine_results.keys())
     
     if not engine_results:
         return result
@@ -499,7 +537,7 @@ def majority_vote(engine_results: Dict[str, PassportData]) -> OCRResult:
               'nationality', 'date_of_birth', 'sex', 'expiry_date', 'issuing_country']
     
     final = PassportData()
-    agreements = []
+    field_agreements = {}  # Track which fields have multi-engine agreement
     
     for field in fields:
         values = []
@@ -511,34 +549,62 @@ def majority_vote(engine_results: Dict[str, PassportData]) -> OCRResult:
         if not values:
             continue
         
-        # Score by confidence
+        # Group by normalized value
         scores = {}
         for val, conf, eng in values:
-            norm = val.upper().replace(' ', '').replace('-', '')
+            norm = val.upper().replace(' ', '').replace('-', '').replace('/', '').replace('.', '')
             if norm not in scores:
-                scores[norm] = {'score': 0, 'orig': val, 'engines': []}
-            scores[norm]['score'] += conf
+                scores[norm] = {'score': 0, 'orig': val, 'engines': [], 'confidence_sum': 0}
+            scores[norm]['score'] += 1  # Count engines
             scores[norm]['engines'].append(eng)
+            scores[norm]['confidence_sum'] += conf
         
         if scores:
-            best = max(scores.items(), key=lambda x: x[1]['score'])
+            # Prefer values with 2+ engine agreement, then by confidence
+            best = max(scores.items(), key=lambda x: (len(x[1]['engines']), x[1]['confidence_sum']))
             setattr(final, field, best[1]['orig'])
-            agreements.append(len(best[1]['engines']) / len(engine_results))
+            
+            # Track agreement level
+            num_engines_agreed = len(best[1]['engines'])
+            field_agreements[field] = {
+                'value': best[1]['orig'],
+                'engines': best[1]['engines'],
+                'agreed': num_engines_agreed >= 2,
+                'agreement_ratio': num_engines_agreed / max(len(working_engines), 1)
+            }
     
     # Full name from parts
     if not final.full_name and (final.surname or final.given_names):
         final.full_name = ' '.join(filter(None, [final.surname, final.given_names]))
     
-    # Scores
-    if agreements:
-        result.agreement_score = sum(agreements) / len(agreements)
+    # Calculate overall agreement score
+    if field_agreements:
+        # High weight for critical fields with 2+ engine agreement
+        critical_fields = ['passport_number', 'full_name', 'date_of_birth', 'expiry_date']
+        agreed_critical = sum(1 for f in critical_fields if f in field_agreements and field_agreements[f]['agreed'])
+        total_agreed = sum(1 for f in field_agreements if field_agreements[f]['agreed'])
+        
+        result.agreement_score = (agreed_critical * 2 + total_agreed) / (len(critical_fields) * 2 + len(field_agreements))
     
-    best_eng = max(engine_results.items(), key=lambda x: x[1].confidence)
-    result.best_engine = best_eng[0]
-    final.confidence = best_eng[1].confidence * result.agreement_score
-    final.engine = 'majority_vote'
+    # Find best engine
+    working_results = [(e, d) for e, d in engine_results.items() if d.confidence > 0]
+    if working_results:
+        best_eng = max(working_results, key=lambda x: x[1].confidence)
+        result.best_engine = best_eng[0]
+        
+        # Final confidence based on agreement
+        if len(working_engines) >= 2 and result.agreement_score > 0.5:
+            # High confidence if 2+ engines agree
+            final.confidence = min(best_eng[1].confidence * 1.2, 0.95)
+        else:
+            final.confidence = best_eng[1].confidence * result.agreement_score
     
+    final.engine = f'majority_vote ({len(working_engines)} engines)'
     result.final = final
+    
+    # Add verification info
+    result.verification = field_agreements
+    
     return result
 
 
@@ -571,7 +637,7 @@ def extract_passport_data(
     logger.info(f"Processing: {file_path}")
     
     if engines is None:
-        engines = ['easyocr', 'surya', 'tesseract']
+        engines = ['easyocr', 'doctr', 'tesseract']
     
     # Prepare image
     if preprocess:
@@ -582,7 +648,7 @@ def extract_passport_data(
     # Available engine functions
     engine_funcs = {
         'easyocr': run_easyocr,
-        'surya': run_surya,
+        'doctr': run_doctr,
         'paddleocr': run_paddleocr,
         'tesseract': run_tesseract
     }
