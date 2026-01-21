@@ -1,0 +1,80 @@
+{
+  "final": {
+    "full_name": null,
+    "surname": null,
+    "given_names": null,
+    "passport_number": null,
+    "nationality": null,
+    "date_of_birth": null,
+    "sex": null,
+    "expiry_date": null,
+    "issuing_country": null,
+    "mrz_line1": null,
+    "mrz_line2": null,
+    "raw_text": null,
+    "confidence": 0.0,
+    "engine": "majority_vote",
+    "processing_time": 0.0
+  },
+  "engine_results": {
+    "easyocr": {
+      "full_name": null,
+      "surname": null,
+      "given_names": null,
+      "passport_number": null,
+      "nationality": null,
+      "date_of_birth": null,
+      "sex": null,
+      "expiry_date": null,
+      "issuing_country": null,
+      "mrz_line1": null,
+      "mrz_line2": null,
+      "raw_text": "9",
+      "confidence": 0.3,
+      "engine": "easyocr",
+      "processing_time": 5.200571775436401
+    },
+    "surya": {
+      "full_name": null,
+      "surname": null,
+      "given_names": null,
+      "passport_number": null,
+      "nationality": null,
+      "date_of_birth": null,
+      "sex": null,
+      "expiry_date": null,
+      "issuing_country": null,
+      "mrz_line1": null,
+      "mrz_line2": null,
+      "raw_text": null,
+      "confidence": 0.0,
+      "engine": "surya",
+      "processing_time": 0.0
+    },
+    "tesseract": {
+      "full_name": null,
+      "surname": null,
+      "given_names": null,
+      "passport_number": null,
+      "nationality": null,
+      "date_of_birth": null,
+      "sex": null,
+      "expiry_date": null,
+      "issuing_country": null,
+      "mrz_line1": null,
+      "mrz_line2": null,
+      "raw_text": null,
+      "confidence": 0.0,
+      "engine": "tesseract",
+      "processing_time": 0.0019996166229248047
+    }
+  },
+  "agreement_score": 0.0,
+  "engines_used": [
+    "easyocr",
+    "surya",
+    "tesseract"
+  ],
+  "best_engine": "easyocr",
+  "total_time": 5.232573986053467
+}

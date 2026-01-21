@@ -1,0 +1,80 @@
+{
+  "final": {
+    "full_name": "OSIPOV DENIS",
+    "surname": "OSIPOV",
+    "given_names": "DENIS",
+    "passport_number": "767796374",
+    "nationality": "RUS",
+    "date_of_birth": null,
+    "sex": null,
+    "expiry_date": null,
+    "issuing_country": "RUS",
+    "mrz_line1": null,
+    "mrz_line2": null,
+    "raw_text": null,
+    "confidence": 0.26666666666666666,
+    "engine": "majority_vote",
+    "processing_time": 0.0
+  },
+  "engine_results": {
+    "easyocr": {
+      "full_name": "OSIPOV DENIS",
+      "surname": "OSIPOV",
+      "given_names": "DENIS",
+      "passport_number": "767796374",
+      "nationality": "RUS",
+      "date_of_birth": null,
+      "sex": null,
+      "expiry_date": null,
+      "issuing_country": "RUS",
+      "mrz_line1": "P<RUSOSIPOV<<DENIS<<<<<<<<<<<<<",
+      "mrz_line2": null,
+      "raw_text": "POCCHHCKAA DELEPAILHA\nRUSSIAN FEDERATION\nNACnOFT\nPASBPQAT\nTni\nFoe\n[LLaed\nntn\nHonap ncnonta/pab9p04 No\nKWEsnd\nP\nRus\n76\n7796374\n(paulnaa\nGumnk\nocmnob\n7\nosipov\nWua\nGiven naines\nAEHMC\nBAAEPBEBM4\n7\nDENIS\nTpatuuhcTdU\nNalenahi\nPocchMcKAA @EREPALIHA / RUSSIAN FEDERATTON\n4;n PozAelHA\nEate 0f brth\nMtame\nMhinkce\n14.07.1985\nnon / Sta\nMldi0 Doaathya | Plde 0 Dttn\nM/m\n4YBAWCKAA AccP / Ussr\nAaia Ohinj4\nOubdee\nOpiah EMliawaki\nAuuak'\n11.06.2022\nMBA 21012\nnata bkokithina dpoeh\nDult 0l aahy\nnartbe E4anuas\nH?0 wnatna\nKenctola\n11.06.2032\nP<RUSOSIPOv<<DENIS<<<<<<<<<<<<<4<<<<<<<<<<< <\n7677963742rus850714703206113<<<<<<<44<<<<<02",
+      "confidence": 0.8,
+      "engine": "easyocr",
+      "processing_time": 17.207810163497925
+    },
+    "surya": {
+      "full_name": null,
+      "surname": null,
+      "given_names": null,
+      "passport_number": null,
+      "nationality": null,
+      "date_of_birth": null,
+      "sex": null,
+      "expiry_date": null,
+      "issuing_country": null,
+      "mrz_line1": null,
+      "mrz_line2": null,
+      "raw_text": null,
+      "confidence": 0.0,
+      "engine": "surya",
+      "processing_time": 0.0
+    },
+    "tesseract": {
+      "full_name": null,
+      "surname": null,
+      "given_names": null,
+      "passport_number": null,
+      "nationality": null,
+      "date_of_birth": null,
+      "sex": null,
+      "expiry_date": null,
+      "issuing_country": null,
+      "mrz_line1": null,
+      "mrz_line2": null,
+      "raw_text": null,
+      "confidence": 0.0,
+      "engine": "tesseract",
+      "processing_time": 0.00800180435180664
+    }
+  },
+  "agreement_score": 0.3333333333333333,
+  "engines_used": [
+    "easyocr",
+    "surya",
+    "tesseract"
+  ],
+  "best_engine": "easyocr",
+  "total_time": 17.36981177330017
+}

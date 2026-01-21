@@ -1,0 +1,80 @@
+{
+  "final": {
+    "full_name": "OSIPOV DENIS",
+    "surname": "OSIPOV",
+    "given_names": "DENIS",
+    "passport_number": "446866666",
+    "nationality": "RUS",
+    "date_of_birth": null,
+    "sex": null,
+    "expiry_date": null,
+    "issuing_country": "RUS",
+    "mrz_line1": null,
+    "mrz_line2": null,
+    "raw_text": null,
+    "confidence": 0.26666666666666666,
+    "engine": "majority_vote",
+    "processing_time": 0.0
+  },
+  "engine_results": {
+    "easyocr": {
+      "full_name": "OSIPOV DENIS",
+      "surname": "OSIPOV",
+      "given_names": "DENIS",
+      "passport_number": "446866666",
+      "nationality": "RUS",
+      "date_of_birth": null,
+      "sex": null,
+      "expiry_date": null,
+      "issuing_country": "RUS",
+      "mrz_line1": "P<RUSOSIPOV<<DENIS<<<<<",
+      "mrz_line2": null,
+      "raw_text": "POCCHICKAA @ELEPAILMA\nRUSSIAN FEDERATION\nNACNOPT\nPASSPORT\nTun\nType\nB\nRus\n76\n7796374\nocmnob\nosipov\nMlaa\nGhan nanes\nAEHMC\nBaaepbebmy\nDEniS\nfpar\nNalienal\nPocchMcKAA Oeaepalima _\nRUSSLAN FederanON\nAata\nKaehMR\nDate 0t pith\n14.07. 1905\nnon\nSer\nMecid\nDaaclia\n4ybaWCKAR ACCP\nUssR\nDule 0i Ea\nQarn\nAutinaetly\n11.06.2022\nMEA 21012\nQata okohtaHMa cpord \nDele alenal\nAanalun\nMenttA\n11.06.2082\nP<RUSOSIPOV<<DENIS<<<<<4<<<44<4468666666(( < < < <\n7677963742rus850714703206113<<<4<<<46(((<<02",
+      "confidence": 0.8,
+      "engine": "easyocr",
+      "processing_time": 9.237243175506592
+    },
+    "surya": {
+      "full_name": null,
+      "surname": null,
+      "given_names": null,
+      "passport_number": null,
+      "nationality": null,
+      "date_of_birth": null,
+      "sex": null,
+      "expiry_date": null,
+      "issuing_country": null,
+      "mrz_line1": null,
+      "mrz_line2": null,
+      "raw_text": null,
+      "confidence": 0.0,
+      "engine": "surya",
+      "processing_time": 0.0
+    },
+    "tesseract": {
+      "full_name": null,
+      "surname": null,
+      "given_names": null,
+      "passport_number": null,
+      "nationality": null,
+      "date_of_birth": null,
+      "sex": null,
+      "expiry_date": null,
+      "issuing_country": null,
+      "mrz_line1": null,
+      "mrz_line2": null,
+      "raw_text": null,
+      "confidence": 0.0,
+      "engine": "tesseract",
+      "processing_time": 0.002001047134399414
+    }
+  },
+  "agreement_score": 0.3333333333333333,
+  "engines_used": [
+    "easyocr",
+    "surya",
+    "tesseract"
+  ],
+  "best_engine": "easyocr",
+  "total_time": 9.266244173049927
+}

@@ -1,0 +1,80 @@
+{
+  "final": {
+    "full_name": null,
+    "surname": null,
+    "given_names": null,
+    "passport_number": "232247650",
+    "nationality": "ASS",
+    "date_of_birth": null,
+    "sex": null,
+    "expiry_date": null,
+    "issuing_country": null,
+    "mrz_line1": null,
+    "mrz_line2": null,
+    "raw_text": null,
+    "confidence": 0.19999999999999998,
+    "engine": "majority_vote",
+    "processing_time": 0.0
+  },
+  "engine_results": {
+    "easyocr": {
+      "full_name": null,
+      "surname": null,
+      "given_names": null,
+      "passport_number": "232247650",
+      "nationality": "ASS",
+      "date_of_birth": null,
+      "sex": null,
+      "expiry_date": null,
+      "issuing_country": null,
+      "mrz_line1": null,
+      "mrz_line2": null,
+      "raw_text": "Dnu::\nMalaysia\nDinines\nPassenger: Osipov Denis Mr(ADT)\nBooking ref: SWXYQ3\nTicket number: 232 2476502677\nIssuing office:\nMALAYSIA AIRLINES,ECOMMERCE,REFX\nPRODUCT , JAKARTA\nTelephone: 1-300-88-3000\n+603-78433000\nDate: O2DEC26\nELECTRONIC TICKET RECEIPT\nIImportant Notice\nPlease take note of check in counters and boarding gate closing times:\nCheck-in counters will close 60 minutes prior to departure time for Malaysia Airlines flights.\nb\nGates will close 30 minutes prior to departure time for Malaysia Airlines flights _\nGates will close 10 minutes prior to departure time for MASwings flights_\n2\nA main meal service will be served on Economy Class for flights above 75 minutes.\nThis may differ\non Business Class travel \nMeal service may differ on MASwings and codeshare flights _\nInformation on Malaysia Airlines check-in counters at the Kuala Lumpur International Airport (KLIA)\nInternational Economy Class check-in counters are located at ROW H:\nb.\nDomestic Economy Class check-in counters are located at ROW B.\nInternational and Domestic Business Class and Business Suite check-in counters are located at ROW G_\nd. Group check-in counters (for groups of 10 and more) are located at ROWS L17 and L18.\nYour check-in counter may be subject to change: Please refer to the airport's Flight Information\nDisplay System (FIDS) upon arrival for the latest information.\nPlease be advised that in the event you do not travel [No Show] for any flight of your original journey,\nthe remaining journey will be automatically cancelled. To amend your booking and\navoid booking cancellation, please contact our call center or\ntravel agent in advance\n[minimum 24 hours before first flight departure]:\nFrom\nTo\nFlight\nDeparture\nArrival\nLast check-in\nDENPASAR-BALI NGURAH RAI\nKUALA\nLUMPUR KUALA LUMPUR\nMH852\n19:15\n22:15\nTerminal:\nINTL\n28DEC2026\n28DEC2026\nTerminal:\nClass: Q\nOperated by: MALAYSIA AIRLINES\nMarketed by: MALAYSIA AIRLINES\nBaggage (4): 35K\nBooking status (1): OK\nFare basis: QFLOWID\nDuration: 03.00\n(1) OK\nConfirm (2) NVB\nNot valid before (3) NVA\nNot valid after (4) Each passenger can check in a specific amount of baggage at no extra\ncost as indicated above in the column baggage. Each piece of baggage may not exceed 32 kilos_\nyour",
+      "confidence": 0.6,
+      "engine": "easyocr",
+      "processing_time": 28.742342233657837
+    },
+    "surya": {
+      "full_name": null,
+      "surname": null,
+      "given_names": null,
+      "passport_number": null,
+      "nationality": null,
+      "date_of_birth": null,
+      "sex": null,
+      "expiry_date": null,
+      "issuing_country": null,
+      "mrz_line1": null,
+      "mrz_line2": null,
+      "raw_text": null,
+      "confidence": 0.0,
+      "engine": "surya",
+      "processing_time": 0.007999658584594727
+    },
+    "tesseract": {
+      "full_name": null,
+      "surname": null,
+      "given_names": null,
+      "passport_number": null,
+      "nationality": null,
+      "date_of_birth": null,
+      "sex": null,
+      "expiry_date": null,
+      "issuing_country": null,
+      "mrz_line1": null,
+      "mrz_line2": null,
+      "raw_text": null,
+      "confidence": 0.0,
+      "engine": "tesseract",
+      "processing_time": 0.0
+    }
+  },
+  "agreement_score": 0.3333333333333333,
+  "engines_used": [
+    "easyocr",
+    "surya",
+    "tesseract"
+  ],
+  "best_engine": "easyocr",
+  "total_time": 28.902340173721313
+}

@@ -1,0 +1,23 @@
+# OCR Module Dependencies
+
+# Core OCR Engines
+easyocr>=1.7.1
+paddleocr>=2.7.0
+paddlepaddle>=2.5.0
+pytesseract>=0.3.10
+passporteye>=2.2.1
+
+# Image Processing
+opencv-python>=4.8.0
+Pillow>=10.0.0
+PyMuPDF>=1.23.0  # For PDF conversion without Poppler
+pdf2image>=1.16.0  # Alternative PDF converter (requires Poppler)
+
+# ML Dependencies (installed with easyocr/paddleocr)
+torch>=2.0.0
+numpy>=1.24.0
+
+# Note: Tesseract OCR requires system installation:
+# Windows: choco install tesseract
+# Ubuntu: sudo apt install tesseract-ocr
+# macOS: brew install tesseract
