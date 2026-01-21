@@ -29,6 +29,7 @@ from handlers import (
     handle_photo_direct,
     quick_passport_check,
     quick_visa_check,
+    delete_my_data,
     WAITING_EMAIL,
     WAITING_PASSWORD,
     WAITING_PASSPORT,

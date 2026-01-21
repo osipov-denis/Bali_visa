@@ -69,11 +69,22 @@ def get_user_files(telegram_id: int) -> dict:
     return files
 
 
-def delete_user_files(telegram_id: int):
-    """Delete all user's files"""
-    user_folder = get_user_folder(telegram_id)
+def delete_user_files_sync(telegram_id: int) -> int:
+    """Delete all user's files (sync version)"""
+    user_folder = UPLOADS_DIR / str(telegram_id)
     
     import shutil
+    count = 0
     if user_folder.exists():
+        # Count files before deleting
+        for f in user_folder.iterdir():
+            if f.is_file():
+                count += 1
         shutil.rmtree(user_folder)
-        logger.info(f"Deleted all files for user {telegram_id}")
+        logger.info(f"Deleted {count} files for user {telegram_id}")
+    return count
+
+
+async def delete_user_files(telegram_id: int) -> int:
+    """Delete all user's files (async wrapper)"""
+    return delete_user_files_sync(telegram_id)

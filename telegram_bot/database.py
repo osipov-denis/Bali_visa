@@ -96,3 +96,22 @@ async def create_or_update_user(telegram_id: int, **kwargs) -> User:
 async def update_user_step(telegram_id: int, step: str):
     """Update user's registration step"""
     await create_or_update_user(telegram_id, registration_step=step)
+
+
+async def delete_user(telegram_id: int) -> bool:
+    """Delete user and all their data from database"""
+    async with AsyncSessionLocal() as session:
+        from sqlalchemy import select, delete
+        
+        # Check if user exists
+        result = await session.execute(
+            select(User).where(User.telegram_id == telegram_id)
+        )
+        user = result.scalar_one_or_none()
+        
+        if user:
+            await session.delete(user)
+            await session.commit()
+            logger.info(f"Deleted user {telegram_id} from database")
+            return True
+        return False

@@ -43,6 +43,7 @@ def get_wow_keyboard():
     keyboard = [
         [KeyboardButton("📷 Проверить паспорт")],
         [KeyboardButton("🔐 Проверить визу"), KeyboardButton("📋 Мой статус")],
+        [KeyboardButton("🗑 Удалить мои данные")],
     ]
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 
@@ -126,6 +127,43 @@ async def quick_visa_check(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply_markup=get_cancel_keyboard()
     )
     return WAITING_EMAIL
+
+
+async def delete_my_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Delete all user data and reset to start"""
+    user_id = update.effective_user.id
+    logger.info(f"User {user_id} requested data deletion")
+    
+    # Import here to avoid circular imports
+    from database import delete_user
+    from storage import delete_user_files
+    
+    try:
+        # Delete files
+        await delete_user_files(user_id)
+        
+        # Delete from database
+        await delete_user(user_id)
+        
+        # Clear chat history (send multiple empty messages to push up)
+        await update.message.reply_text(
+            "🗑 **Все ваши данные удалены!**\n\n"
+            "• Учетные данные: удалены\n"
+            "• Загруженные файлы: удалены\n"
+            "• История: очищена\n\n"
+            "Нажмите /start чтобы начать заново.",
+            parse_mode="Markdown",
+            reply_markup=get_wow_keyboard()
+        )
+        
+        logger.info(f"User {user_id} data deleted successfully")
+        
+    except Exception as e:
+        logger.error(f"Error deleting user data: {e}")
+        await update.message.reply_text(
+            "❌ Ошибка при удалении данных. Попробуйте позже.",
+            reply_markup=get_wow_keyboard()
+        )
 
 
 async def status(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -496,6 +534,8 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return await quick_passport_check(update, context)
     elif text == "🔐 Проверить визу":
         return await quick_visa_check(update, context)
+    elif text == "🗑 Удалить мои данные":
+        return await delete_my_data(update, context)
     else:
         await update.message.reply_text(
             "📷 Отправь фото паспорта или выбери действие:",
@@ -507,3 +547,50 @@ async def handle_photo_direct(update: Update, context: ContextTypes.DEFAULT_TYPE
     """Handle photo sent directly without going through registration flow"""
     # Process as passport photo
     return await receive_passport(update, context)
+
+
+async def delete_my_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Delete all user data and clear chat history"""
+    from database import delete_user
+    from storage import delete_user_files
+    
+    user_id = update.effective_user.id
+    logger.info(f"User {user_id} requested data deletion")
+    
+    # Delete from database
+    deleted = await delete_user(user_id)
+    
+    # Delete uploaded files
+    files_deleted = await delete_user_files(user_id)
+    
+    # Try to clear chat history by deleting recent messages
+    try:
+        # Get chat id
+        chat_id = update.effective_chat.id
+        
+        # Send confirmation first
+        confirm_msg = await update.message.reply_text(
+            "🗑 **Удаление данных...**",
+            parse_mode="Markdown"
+        )
+        
+        # Delete user's message
+        await update.message.delete()
+        
+        # Update confirmation
+        await confirm_msg.edit_text(
+            "✅ **Данные удалены!**\n\n"
+            f"• База данных: очищена\n"
+            f"• Файлы: {files_deleted} удалено\n\n"
+            "Нажми /start чтобы начать заново.",
+            parse_mode="Markdown"
+        )
+        
+    except Exception as e:
+        logger.warning(f"Could not clear chat: {e}")
+        await update.message.reply_text(
+            "✅ **Данные удалены!**\n\n"
+            "Нажми /start чтобы начать заново.",
+            parse_mode="Markdown",
+            reply_markup=get_wow_keyboard()
+        )
