@@ -1,112 +1,409 @@
-﻿## Progress Log
+# Progress Log: Unified Visa Assistant Bot
 
-### 2026-01-18 - Environment Setup COMPLETED
-- Initialized git repository
-- Created initial commit
-- Created .env file from .env.example
-- Configured credentials in .env (osipov.denis.v@gmail.com)
-- Installed Python dependencies: python-dotenv, pyyaml, apscheduler
-- Installed playwright library
-- Installed Chromium browser (playwright build v1097)
-- Installed FFMPEG (playwright build v1009)
+**Project:** Visa Assistant Bot (Unified MVP)
+**Start Date:** 2026-01-24
+**Target Launch:** 2-4 weeks
+**Version:** 2.0 (unified from Bali_visa + seleniumParser)
 
-### 2026-01-20 - Login Implementation COMPLETED
-- Implemented complete login functionality in auth.py
-- Added navigation to main page first, then click Sign in
-- Automated form filling (email, password, remember me checkbox)
-- Fixed reCAPTCHA handling - now waits for URL change instead of textarea
-- Added 3-minute timeout for manual captcha solving
-- Added login verification by checking URL change
-- Configured browser to launch in non-headless mode for reCAPTCHA
-- Added comprehensive error handling and logging
+---
 
-### 2026-01-20 - Visa Status Checker COMPLETED
-- Implemented visa_checker.py module
-- Added navigation to MY APPLICATION -> Stay Permit page
-- Implemented table parsing to extract visa records
-- Added date parsing for multiple formats (DD-MM-YYYY, YYYY-MM-DD, etc.)
-- Sorting records by Arrival Date to find latest visa
-- Calculating days until expiration
-- Added configurable threshold (default 15 days)
-- Implemented warning messages when visa needs extension
-- Updated main.py to integrate visa checker after login
-- Added retry logic with 10s/30s/60s delays for data loading
+## 📊 Current Status: TRANSITION PHASE
 
-### 2026-01-20 - Visa Extender COMPLETED
-- Implemented visa_extender.py module
-- Added check for Status = TERBIT before extension
-- Added search for EXTEND action in dropdown/menu
-- Implemented click on EXTEND link
-- Added navigation to product-selection page
-- Updated main.py to auto-extend if visa needs extension
-- Stops at product-selection page as per PRD requirements
-- PHASE 1 MVP COMPLETED!
+**Previous Project:** Bali Visa Auto-Extension (v1.0) - COMPLETED
+**New Project:** Unified Visa Assistant Bot (v2.0) - STARTING
 
-### 2026-01-20 - PRD Updated
-- Added Telegram Bot requirements (section 4)
-- Added Passport OCR requirements (section 5)
-- Bot: @iozik_killer_bot for user registration
-- Collect: email, password, passport photo, user photo, return ticket
-- OCR: pytesseract, passporteye for MRZ reading
-- Updated project structure with telegram_bot/ directory
+**Overall Progress:** 60% foundation ready, 40% new development
 
-### 2026-01-20 - Telegram Bot Microservice COMPLETED
-- Created telegram_bot/ directory structure
-- Implemented bot.py with python-telegram-bot v21
-- Created database.py with SQLAlchemy async (User model)
-- Created storage.py for file uploads management
-- Created handlers.py with conversation flow:
-  - /start - Welcome message
-  - /status - Check registration status
-  - /help - Show help
-  - Registration flow: email -> password -> passport -> photo -> ticket
-- Created config.py with bot token and settings
-- Created requirements.txt with all dependencies
-- Bot token: @iozik_killer_bot configured
-- PHASE 2 TELEGRAM BOT COMPLETED!
+---
 
-### 2026-01-20 - Passport OCR Module COMPLETED
-- Created passport_ocr.py with full OCR functionality
-- Integrated pytesseract for general text recognition
-- Integrated passporteye for MRZ (Machine Readable Zone) reading
-- Added pdf2image support for PDF passport files
-- Added opencv preprocessing for better OCR accuracy
-- Implemented MRZ parsing according to ICAO Doc 9303:
-  - Full name (surname + given names)
-  - Passport number
-  - Date of birth
-  - Expiry date
-  - Nationality
-  - Sex
-- Auto-extracts data after passport upload in bot
-- Shows extracted data to user with confidence score
-- Saves extracted data to database
-- Updated /status to show passport data
-- PHASE 3 OCR COMPLETED!
+## ✅ COMPLETED (Reusable from v1.0)
 
-### 2026-01-21 - OCR Module Refactored & Enhanced
-- Created dedicated OCR/ module directory
-- Implemented 3 independent OCR engines:
-  1. EasyOCR (PyTorch, no system deps) - PRIMARY, 90% accuracy
-  2. Surya (modern ML OCR) - fallback
-  3. Tesseract (classic, requires system install)
-- Added majority voting for result verification
-- Created passport_ocr.py - single-file callable function:
-  ```python
-  from OCR.passport_ocr import extract_passport_data
-  result = extract_passport_data("passport.pdf")
-  ```
-- Implemented MRZ parsing (ICAO Doc 9303 standard)
-- Added PDF to image conversion (PyMuPDF)
-- Added image preprocessing (OpenCV: contrast, denoise)
-- Created auto-test on tests/OCR_test/ files
-- Test results: 80% success rate on 10 files
-- Best result: 90% confidence with full data extraction
-- Extracted fields: passport_number, full_name, DOB, expiry, nationality, sex
-- Created OCR_RESEARCH.md with library comparison
-- OCR MODULE COMPLETED!
+### Phase 1: Foundation (DONE)
+- [x] Environment setup (Python 3.12, Playwright, dependencies)
+- [x] Git repository initialized
+- [x] .env configuration
+- [x] Playwright browser installed (Chromium v1097)
 
-### Next Steps (Phase 4: Automation)
-- Fill visa extension form automatically
-- Upload documents to evisa portal
-- Handle payment flow (if required)
+### Phase 2: Core Automation (DONE - 95% reusable)
+- [x] src/auth.py - Login automation to evisa.imigrasi.go.id
+  - Email/password form filling
+  - reCAPTCHA handling (manual, 3-min timeout)
+  - URL change verification
+  - Comprehensive error handling
+  - **Status:** PRODUCTION READY (needs 2captcha integration)
+
+- [x] src/visa_checker.py - Visa status monitoring
+  - Navigate to Stay Permit page
+  - Parse visa table (Arrival Date, Expiry, Status, Action)
+  - Sort by date, find latest visa
+  - Calculate days until expiry
+  - Retry logic (10s/30s/60s)
+  - **Status:** PRODUCTION READY (needs DB integration)
+
+- [x] src/visa_extender.py - Visa extension automation
+  - Check Status = TERBIT
+  - Find EXTEND action in dropdown
+  - Click EXTEND, navigate to product-selection
+  - **Status:** 85% COMPLETE (needs form filling, upload, payment)
+
+### Phase 3: OCR Module (DONE - 90% reusable) 🌟 BEST COMPONENT
+- [x] OCR/passport_ocr.py - 3-engine OCR with fallback
+  - EasyOCR (primary, 90% accuracy, no system deps)
+  - Surya (fallback, modern ML)
+  - Tesseract (fallback, classic)
+  - MRZ parsing (ICAO Doc 9303 standard)
+  - PDF support (PyMuPDF)
+  - Image preprocessing (OpenCV: contrast, denoise, deskew)
+  - Majority voting for verification
+  - **Test results:** 80% success on 10 samples
+  - **Status:** PRODUCTION READY (needs async wrapper + Redis cache)
+
+### Phase 4: Telegram Bot Scaffold (DONE - 70% reusable)
+- [x] telegram_bot/bot.py - Bot framework (PTB v21)
+  - /start, /status, /help commands
+  - ConversationHandler scaffold
+  - Bot token: @iozik_killer_bot
+  - **Status:** GOOD FOUNDATION (needs refactor to new flows)
+
+- [x] telegram_bot/handlers.py - Basic registration flow
+  - Email → Password → Passport → Photo → Ticket
+  - OCR integration (show results to user)
+  - Confirmation step
+  - **Status:** NEEDS REFACTOR (update to 29 user stories from PRD)
+
+- [x] telegram_bot/database.py - SQLite ORM
+  - User model with passport data
+  - File storage paths
+  - **Status:** ❌ MUST REPLACE (migrate to PostgreSQL schema)
+
+- [x] telegram_bot/storage.py - File management
+  - Telegram file downloads
+  - Local storage
+  - **Status:** 80% READY (refactor to use file_ids only)
+
+- [x] telegram_bot/passport_ocr.py - OCR integration in bot
+  - Async OCR trigger
+  - Result display
+  - **Status:** READY (update to new OCR module)
+
+---
+
+## 🚧 IN PROGRESS (Week 1 - Current)
+
+### Task 1: PostgreSQL Database Schema ⏳ NOT STARTED
+**Priority:** P0 (CRITICAL - everything depends on this)
+**Estimated:** 2-3 days
+**Owner:** Unassigned
+
+**Subtasks:**
+- [ ] 1.1 Create db/ directory structure
+  - [ ] db/models.py - SQLAlchemy models (7 tables)
+  - [ ] db/operations.py - CRUD operations
+  - [ ] db/migrations/ - Alembic setup
+  - [ ] db/init.sql - Initial schema
+
+- [ ] 1.2 Implement models per PRD Section 5.4:
+  - [ ] users table (telegram_id PK, username, language, created_at)
+  - [ ] passport_data table (FK to users, OCR fields, file_id, confidence)
+  - [ ] visas table (FK to users/passport, status, dates, credentials encrypted)
+  - [ ] visa_extensions table (FK to visas, extension_number, new_expiry)
+  - [ ] visa_documents table (FK to visas, file_id, document_type)
+  - [ ] group_applications table (group_id UUID, participant_count, payment)
+  - [ ] group_participants table (FK to group, passport, visa)
+  - [ ] notifications table (FK to users/visas, type, sent_at)
+
+- [ ] 1.3 Add indexes:
+  - [ ] idx_users_created_at ON users(created_at)
+  - [ ] idx_passport_user ON passport_data(user_id)
+  - [ ] idx_visas_user ON visas(user_id)
+  - [ ] idx_visas_expiry ON visas(expiry_date) WHERE status='active'
+  - [ ] idx_visas_days_remaining ON visas(days_remaining) WHERE status='active'
+  - [ ] All FK indexes
+
+- [ ] 1.4 Alembic migrations:
+  - [ ] alembic init db/migrations
+  - [ ] Create initial migration
+  - [ ] Test upgrade/downgrade
+
+- [ ] 1.5 Encryption utils:
+  - [ ] utils/crypto.py - Fernet encrypt/decrypt for passwords
+  - [ ] ENCRYPTION_KEY in .env
+
+**Acceptance Criteria:**
+- All 7 tables created with correct schema
+- Foreign keys properly defined
+- Indexes on all query columns
+- Alembic migrations work (upgrade/downgrade)
+- Password encryption functional
+- No SQL injection vulnerabilities (use ORM only)
+
+**Files to Create:**
+```
+db/
+├── __init__.py
+├── models.py           # SQLAlchemy models
+├── operations.py       # CRUD functions
+├── migrations/         # Alembic
+│   ├── alembic.ini
+│   ├── env.py
+│   └── versions/
+│       └── 001_initial_schema.py
+└── init.sql            # Bootstrap script
+
+utils/
+└── crypto.py           # Password encryption
+```
+
+**TDD:** See TDD_SPECS.md Section 1
+
+---
+
+### Task 2: OCR Async Wrapper + Redis Cache ⏳ NOT STARTED
+**Priority:** P0 (CRITICAL - WOW factor)
+**Estimated:** 0.5 days
+**Owner:** Unassigned
+
+**Subtasks:**
+- [ ] 2.1 Create services/ocr_service.py
+  - [ ] async def scan_passport_async(file_path: str) -> dict
+  - [ ] Run OCR in ThreadPoolExecutor (CPU-bound)
+  - [ ] Redis caching (key: file_id, TTL: 24h)
+  - [ ] Prometheus metrics (duration, confidence histogram)
+
+- [ ] 2.2 Integration:
+  - [ ] Import existing OCR/passport_ocr.py
+  - [ ] Add async wrapper
+  - [ ] Cache hit/miss logic
+  - [ ] Error handling
+
+**Acceptance Criteria:**
+- OCR runs async without blocking bot
+- Results cached in Redis (24h TTL)
+- Metrics exported (processing time, confidence)
+- Cache hit rate >50% for repeated scans
+
+**Files to Create:**
+```
+services/
+└── ocr_service.py      # Async OCR wrapper
+```
+
+**TDD:** See TDD_SPECS.md Section 2
+
+---
+
+### Task 3: eVisa API Service (FastAPI) ⏳ NOT STARTED
+**Priority:** P0 (CRITICAL - core automation)
+**Estimated:** 2 days
+**Owner:** Unassigned
+
+**Subtasks:**
+- [ ] 3.1 Create evisa-api/ service directory
+  - [ ] api/routes.py - FastAPI endpoints
+  - [ ] api/schemas.py - Pydantic models
+  - [ ] parsers/base_parser.py - Reuse from seleniumParser
+  - [ ] parsers/evisa_parser.py - Reuse from seleniumParser
+  - [ ] services/captcha_solver.py - 2captcha integration
+  - [ ] services/email_service.py - mail.tm integration
+  - [ ] main.py - FastAPI app
+
+- [ ] 3.2 Migrate existing auth.py:
+  - [ ] Copy src/auth.py to parsers/
+  - [ ] Integrate with BaseParser
+  - [ ] Add 2captcha auto-solving
+
+- [ ] 3.3 API Endpoints:
+  - [ ] POST /evisa/submit - Submit visa application
+  - [ ] GET /health - Health check
+  - [ ] GET /health/ready - Readiness check
+
+- [ ] 3.4 2captcha Integration:
+  - [ ] pip install 2captcha-python
+  - [ ] Add CAPTCHA_KEY to .env
+  - [ ] Implement solve_recaptcha()
+
+- [ ] 3.5 Temporary Email:
+  - [ ] Reuse mail.tm logic from seleniumParser
+  - [ ] Create email, return credentials
+
+**Acceptance Criteria:**
+- POST /evisa/submit returns payment URL
+- 2captcha solves reCAPTCHA automatically (<60s)
+- Temporary email created and returned
+- Full automation: passport data → payment link in <5 min (P95)
+- Error rate <5%
+
+**Files to Create:**
+```
+evisa-api/
+├── api/
+│   ├── routes.py
+│   └── schemas.py
+├── parsers/
+│   ├── base_parser.py
+│   └── evisa_parser.py
+├── services/
+│   ├── captcha_solver.py
+│   └── email_service.py
+├── Dockerfile
+├── requirements.txt
+└── main.py
+```
+
+**TDD:** See TDD_SPECS.md Section 3
+
+---
+
+## 📝 PLANNED (Week 2-4)
+
+### Week 2: Integration & Core Features
+
+#### Task 4: Telegram Bot Refactor
+**Priority:** P0
+**Estimated:** 5 days
+
+- [ ] Update handlers.py to new 29 user stories
+- [ ] Migrate database.py to PostgreSQL models
+- [ ] Add API client for evisa-api (httpx)
+- [ ] Implement batch mode (group applications)
+- [ ] Add visa status dashboard
+- [ ] Language selection (RU/EN)
+
+#### Task 5: Complete Visa Extension Flow
+**Priority:** P0
+**Estimated:** 2 days
+
+- [ ] Update src/visa_extender.py:
+  - [ ] Form filling automation
+  - [ ] Document upload (new ticket)
+  - [ ] Payment handling
+  - [ ] Confirmation
+
+#### Task 6: Dummy Ticket Integration
+**Priority:** P0
+**Estimated:** 1 day
+
+- [ ] Research dummy ticket APIs
+- [ ] Implement service integration
+- [ ] Add to bot flow (US-028)
+
+### Week 3: Scheduler & Notifications
+
+#### Task 7: Scheduler Service
+**Priority:** P0
+**Estimated:** 2 days
+
+- [ ] Create scheduler/ directory
+- [ ] Daily cron job (check expiring visas)
+- [ ] Send notifications (15/7/3 days)
+- [ ] Update visa status in DB
+
+#### Task 8: Notification System
+**Priority:** P0
+**Estimated:** 1 day
+
+- [ ] Push notifications via Telegram
+- [ ] Notification templates (RU/EN)
+- [ ] Notification history (DB table)
+
+### Week 4: Polish & Deploy
+
+#### Task 9: Docker Compose Setup
+**Priority:** P0
+**Estimated:** 1 day
+
+- [ ] docker-compose.yml with all services
+- [ ] Nginx reverse proxy
+- [ ] SSL setup (Let's Encrypt)
+
+#### Task 10: CI/CD Pipeline
+**Priority:** P0
+**Estimated:** 1 day
+
+- [ ] GitHub Actions workflow
+- [ ] Automated tests
+- [ ] Deploy to VPS
+
+#### Task 11: Testing & Bug Fixes
+**Priority:** P0
+**Estimated:** 2 days
+
+- [ ] Unit tests (60% coverage minimum)
+- [ ] Integration tests
+- [ ] Manual testing with 10 users
+- [ ] Bug fixes
+
+---
+
+## 🎯 MVP Launch Checklist
+
+- [ ] Database schema implemented (PostgreSQL)
+- [ ] OCR working with >85% accuracy
+- [ ] eVisa API automation functional
+- [ ] Telegram bot handles all core flows
+- [ ] Batch mode working (2-10 people)
+- [ ] Notifications sent correctly (15/7/3 days)
+- [ ] Extension flow complete
+- [ ] Dummy ticket integration
+- [ ] Docker Compose deployment
+- [ ] CI/CD pipeline
+- [ ] Health checks working
+- [ ] 10 test users successfully applied for visa
+- [ ] Error rate <5%
+- [ ] Secrets not in Git
+- [ ] Daily backups configured
+
+---
+
+## 📈 Metrics Tracking
+
+### Development Progress
+- **Code ready:** 60% (from v1.0)
+- **New code needed:** 40%
+- **Estimated completion:** Week 4 (2026-02-21)
+
+### Quality Metrics
+- **Test coverage:** 0% → Target: 60%
+- **OCR accuracy:** 80% → Target: 85%
+- **Auto-submission success:** 0% → Target: 85%
+- **Error rate:** N/A → Target: <5%
+
+---
+
+## 🔄 Change Log
+
+### 2026-01-24 - Project Transition
+- Replaced old PRD with unified Visa Assistant Bot PRD
+- Created CODE_INVENTORY.md (existing code analysis)
+- Updated progress.txt with new task structure
+- Created TDD_SPECS.md (test specifications)
+- Prepared for ralph-once.sh workflow
+- Defined 11 main tasks for MVP (4 weeks)
+- Estimated 60% code reusability from v1.0
+- Russian PRD translation added
+
+### 2026-01-20 - Previous Project Completed (v1.0)
+- Auth, Visa Checker, OCR, Telegram Bot scaffold completed
+- 60% foundation ready for v2.0
+
+---
+
+## 📋 Next Action for ralph-once.sh
+
+**Current Task:** Task 1 - PostgreSQL Database Schema
+**Status:** NOT STARTED
+**Priority:** P0 (CRITICAL)
+**Owner:** Unassigned
+
+**Command for AI agent:**
+```bash
+./ralph-once.sh
+# Will read PRD.md and this progress.txt
+# Will implement Task 1.1: Create db/ directory structure
+# Will commit changes
+# Will update this file with completion status
+```
+
+---
+
+*Last updated: 2026-01-24 by PM*
