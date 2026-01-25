@@ -1,0 +1,13 @@
+# Database dependencies for Visa Assistant Bot
+# PostgreSQL + SQLAlchemy + Alembic + Encryption
+
+# Database
+sqlalchemy==2.0.25
+psycopg2-binary==2.9.9  # PostgreSQL adapter
+alembic==1.13.1  # Database migrations
+
+# Encryption
+cryptography==41.0.7  # Fernet encryption for passwords
+
+# Connection pooling (optional but recommended)
+psycopg2-pool==1.1
