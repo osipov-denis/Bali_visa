@@ -1,5 +1,5 @@
 """
-Main Telegram Bot module
+Main Telegram Bot module - Refactored for 29 User Stories
 """
 import logging
 import asyncio
@@ -15,28 +15,28 @@ from telegram.ext import (
 from config import BOT_TOKEN
 from database import init_db
 from handlers import (
-    start,
-    help_command,
-    status,
-    start_registration,
-    receive_email,
-    receive_password,
-    receive_passport,
-    receive_photo,
-    receive_ticket,
-    cancel,
-    handle_text,
-    handle_photo_direct,
-    quick_passport_check,
-    quick_visa_check,
-    delete_my_data,
-    confirm_credentials,
-    WAITING_EMAIL,
-    WAITING_PASSWORD,
-    WAITING_PASSPORT,
-    WAITING_PHOTO,
-    WAITING_TICKET,
-    CONFIRM_DATA,
+    # States
+    LANGUAGE_SELECT, MODE_SELECT,
+    PASSPORT_UPLOAD, PASSPORT_CONFIRM, PASSPORT_EDIT,
+    COUNTRY_SELECT, PHOTO_UPLOAD, TICKET_UPLOAD, TICKET_CHOICE,
+    DUMMY_TICKET_DETAILS, SUBMIT_CONFIRM, PAYMENT_CONFIRM,
+    EXTENSION_TICKET, EXTENSION_CONFIRM,
+    BATCH_COUNT, BATCH_PASSPORT_UPLOAD, BATCH_REVIEW, BATCH_CONFIRM,
+    DATA_VIEW, DATA_DELETE_CONFIRM,
+    SETTINGS_MENU, HELP_MENU,
+
+    # Handlers
+    start, language_select, mode_select,
+    passport_upload_prompt, passport_upload, passport_confirm,
+    country_select_prompt, country_select,
+    photo_upload_prompt, photo_upload,
+    ticket_upload_prompt, ticket_choice, ticket_upload,
+    submit_confirm_prompt, submit_application,
+    batch_mode_start, batch_count_receive, batch_passport_upload,
+    batch_review_confirm, batch_confirm,
+    status_command, help_command,
+    delete_data_command, delete_data_confirm,
+    cancel, handle_menu_buttons,
 )
 
 # Configure logging
@@ -49,94 +49,114 @@ logger = logging.getLogger(__name__)
 
 def create_application() -> Application:
     """Create and configure the bot application"""
-    
+
     # Create application
     application = Application.builder().token(BOT_TOKEN).build()
-    
-    # Main conversation handler - all user flows
+
+    # Main conversation handler - covers all user flows
     main_conv = ConversationHandler(
         entry_points=[
-            # Registration flow
-            MessageHandler(filters.Regex("^📝 Регистрация$"), start_registration),
-            MessageHandler(filters.Regex("^📤 Загрузить документы$"), start_registration),
-            # Quick actions (new buttons)
-            MessageHandler(filters.Regex("^📷 Сканировать паспорт$"), quick_passport_check),
-            MessageHandler(filters.Regex("^🔐 Войти на evisa"), quick_visa_check),
-            # Old button names for compatibility
-            MessageHandler(filters.Regex("^📷 Проверить паспорт$"), quick_passport_check),
-            MessageHandler(filters.Regex("^🔐 Проверить визу$"), quick_visa_check),
+            CommandHandler("start", start),
         ],
         states={
-            WAITING_EMAIL: [
-                MessageHandler(filters.TEXT & ~filters.COMMAND, receive_email)
+            # Onboarding
+            LANGUAGE_SELECT: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, language_select)
             ],
-            WAITING_PASSWORD: [
-                MessageHandler(filters.TEXT & ~filters.COMMAND, receive_password)
+            MODE_SELECT: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, mode_select)
             ],
-            WAITING_PASSPORT: [
-                MessageHandler(filters.PHOTO | filters.Document.ALL, receive_passport),
-                MessageHandler(filters.TEXT & ~filters.COMMAND, receive_passport)
+
+            # Individual flow - Passport
+            PASSPORT_UPLOAD: [
+                MessageHandler(filters.PHOTO | filters.Document.ALL, passport_upload)
             ],
-            WAITING_PHOTO: [
-                MessageHandler(filters.PHOTO, receive_photo),
-                MessageHandler(filters.TEXT & ~filters.COMMAND, receive_photo)
+            PASSPORT_CONFIRM: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, passport_confirm)
             ],
-            WAITING_TICKET: [
-                MessageHandler(filters.PHOTO | filters.Document.ALL, receive_ticket),
-                MessageHandler(filters.TEXT & ~filters.COMMAND, receive_ticket)
+
+            # Country & Documents
+            COUNTRY_SELECT: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, country_select)
             ],
-            CONFIRM_DATA: [
-                MessageHandler(filters.TEXT & ~filters.COMMAND, confirm_credentials)
+            PHOTO_UPLOAD: [
+                MessageHandler(filters.PHOTO | filters.Document.ALL, photo_upload)
+            ],
+            TICKET_CHOICE: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, ticket_choice)
+            ],
+            TICKET_UPLOAD: [
+                MessageHandler(filters.PHOTO | filters.Document.ALL, ticket_upload)
+            ],
+
+            # Submission
+            SUBMIT_CONFIRM: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, submit_application)
+            ],
+
+            # Batch mode
+            BATCH_COUNT: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, batch_count_receive)
+            ],
+            BATCH_PASSPORT_UPLOAD: [
+                MessageHandler(filters.PHOTO | filters.Document.ALL, batch_passport_upload)
+            ],
+            BATCH_REVIEW: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, batch_review_confirm)
+            ],
+            BATCH_CONFIRM: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, batch_confirm)
+            ],
+
+            # Data management
+            DATA_DELETE_CONFIRM: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, delete_data_confirm)
             ],
         },
         fallbacks=[
             CommandHandler("cancel", cancel),
-            MessageHandler(filters.Regex("^❌ Отмена$"), cancel)
+            MessageHandler(filters.Regex("^❌ Cancel$|^❌ Отмена$"), cancel)
         ],
     )
-    
+
     # Add handlers in order of priority
-    application.add_handler(CommandHandler("start", start))
-    application.add_handler(CommandHandler("help", help_command))
-    application.add_handler(CommandHandler("status", status))
-    
-    # Main conversation handler (must come before generic handlers)
     application.add_handler(main_conv)
-    
-    # Direct photo handler - process any photo as passport scan
-    application.add_handler(MessageHandler(filters.PHOTO, handle_photo_direct))
-    
-    # Fallback text handler for menu buttons
-    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
-    
+
+    # Command handlers (work outside conversation)
+    application.add_handler(CommandHandler("help", help_command))
+    application.add_handler(CommandHandler("status", status_command))
+
+    # Menu button handler (fallback for non-conversation menu interactions)
+    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_menu_buttons))
+
     return application
 
 
 async def main():
     """Start the bot"""
     logger.info("=" * 60)
-    logger.info("Starting Bali Visa Telegram Bot")
+    logger.info("Starting Visa Assistant Telegram Bot (v2.0)")
     logger.info("=" * 60)
-    
+
     # Initialize database
-    await init_db()
+    init_db()
     logger.info("Database initialized")
-    
+
     # Create and run application
     application = create_application()
-    
+
     logger.info("Bot is starting...")
     logger.info(f"Bot token: {BOT_TOKEN[:20]}...")
-    
+
     # Run polling
     await application.initialize()
     await application.start()
     await application.updater.start_polling(allowed_updates=Update.ALL_TYPES)
-    
+
     logger.info("=" * 60)
     logger.info("Bot is running! Press Ctrl+C to stop.")
     logger.info("=" * 60)
-    
+
     # Keep running until interrupted
     try:
         while True:

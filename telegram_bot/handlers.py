@@ -1232,8 +1232,346 @@ Please enter a number (2-10):""" if lang == 'en'
 
     return BATCH_COUNT
 
-# TODO: Implement remaining batch mode handlers
-# This is a placeholder for future implementation
+
+async def batch_count_receive(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    US-016: Receive participant count and start batch collection
+
+    Functional:
+    - Validate count (2-10)
+    - Create group application in database
+    - Start collecting passports for each participant
+    """
+    user_id = update.effective_user.id
+    lang = context.user_data.get('language', 'en')
+    text = update.message.text
+
+    try:
+        count = int(text)
+        if count < 2 or count > 10:
+            raise ValueError("Count must be 2-10")
+    except (ValueError, TypeError):
+        await update.message.reply_text(
+            "❌ Please enter a valid number between 2 and 10:" if lang == 'en'
+            else "❌ Пожалуйста, введите число от 2 до 10:",
+            reply_markup=get_cancel_keyboard(lang)
+        )
+        return BATCH_COUNT
+
+    # Create group application
+    group = create_group_application(
+        telegram_id=user_id,
+        participant_count=count
+    )
+
+    # Store group info in context
+    context.user_data['batch_group_id'] = str(group.group_id)
+    context.user_data['batch_total_count'] = count
+    context.user_data['batch_current_index'] = 1
+    context.user_data['batch_participants'] = []
+
+    await update.message.reply_text(
+        f"""✅ Group application for {count} people created!
+
+📸 Upload passport for participant 1/{count}
+
+Requirements:
+• Photo page with picture
+• Good lighting, no glare
+• MRZ zone visible (bottom lines)
+• Formats: JPG, PNG, PDF (max 10MB)""" if lang == 'en'
+        else f"""✅ Групповая заявка на {count} человек создана!
+
+📸 Загрузите паспорт участника 1/{count}
+
+Требования:
+• Страница с фото
+• Хорошее освещение
+• Видна зона MRZ (нижние строки)
+• Форматы: JPG, PNG, PDF (макс 10МБ)""",
+        reply_markup=get_cancel_keyboard(lang)
+    )
+
+    return BATCH_PASSPORT_UPLOAD
+
+
+async def batch_passport_upload(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    US-017: Handle batch passport uploads
+
+    Functional:
+    - Accept passport photo for current participant
+    - Run OCR on passport
+    - Show recognized data
+    - Allow confirm/edit/re-upload
+    - Move to next participant
+    """
+    user_id = update.effective_user.id
+    lang = context.user_data.get('language', 'en')
+
+    current_index = context.user_data.get('batch_current_index', 1)
+    total_count = context.user_data.get('batch_total_count', 2)
+
+    # Handle photo/document upload
+    if update.message.photo:
+        file_id = update.message.photo[-1].file_id
+        file = await update.message.photo[-1].get_file()
+    elif update.message.document:
+        if update.message.document.file_size > 10 * 1024 * 1024:
+            await update.message.reply_text(
+                "❌ File too large! Maximum 10MB." if lang == 'en'
+                else "❌ Файл слишком большой! Максимум 10МБ."
+            )
+            return BATCH_PASSPORT_UPLOAD
+        file_id = update.message.document.file_id
+        file = await update.message.document.get_file()
+    else:
+        await update.message.reply_text(
+            "❌ Please upload a photo or PDF." if lang == 'en'
+            else "❌ Пожалуйста, загрузите фото или PDF."
+        )
+        return BATCH_PASSPORT_UPLOAD
+
+    # Download and save file
+    file_path = await save_file(file, user_id, f'batch_passport_{current_index}')
+
+    # Show processing message
+    processing_msg = await update.message.reply_text(
+        get_text(lang, 'ocr_processing').format(seconds='10-20')
+    )
+
+    try:
+        # Run OCR
+        start_time = datetime.now()
+        ocr_result = await scan_passport_async(file_path, file_id)
+        processing_time = (datetime.now() - start_time).total_seconds()
+
+        # Delete processing message
+        await processing_msg.delete()
+
+        if not ocr_result or ocr_result.get('success') == False:
+            await update.message.reply_text(
+                "❌ OCR failed. Please re-upload a clearer photo." if lang == 'en'
+                else "❌ Не удалось распознать паспорт. Загрузите более четкое фото."
+            )
+            return BATCH_PASSPORT_UPLOAD
+
+        # Store participant data
+        participant_data = {
+            'index': current_index,
+            'file_id': file_id,
+            'file_path': file_path,
+            'ocr_result': ocr_result,
+            'processing_time': processing_time
+        }
+
+        if 'batch_participants' not in context.user_data:
+            context.user_data['batch_participants'] = []
+        context.user_data['batch_participants'].append(participant_data)
+        context.user_data['batch_current_participant'] = participant_data
+
+        # Show OCR results
+        confidence = ocr_result.get('confidence', 0) * 100
+        status_emoji = "✅" if confidence >= 90 else ("⚠️" if confidence >= 75 else "❌")
+
+        await update.message.reply_text(
+            get_text(lang, 'ocr_success').format(
+                time=round(processing_time, 1),
+                name=ocr_result.get('full_name', 'N/A'),
+                passport_no=ocr_result.get('passport_number', 'N/A'),
+                dob=ocr_result.get('birth_date', 'N/A'),
+                nationality=ocr_result.get('nationality', 'N/A'),
+                gender=ocr_result.get('gender', 'N/A'),
+                expiry=ocr_result.get('passport_expiry', 'N/A'),
+                confidence=round(confidence, 1),
+                status=status_emoji
+            ),
+            reply_markup=get_confirm_keyboard(lang)
+        )
+
+        return BATCH_REVIEW
+
+    except Exception as e:
+        logger.error(f"Batch OCR error: {e}")
+        await processing_msg.delete()
+        await update.message.reply_text(
+            "❌ Error processing passport. Please try again." if lang == 'en'
+            else "❌ Ошибка обработки паспорта. Попробуйте снова."
+        )
+        return BATCH_PASSPORT_UPLOAD
+
+
+async def batch_review_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    US-017: Review and confirm batch participant data
+
+    Functional:
+    - User confirms OCR data
+    - Save to database
+    - Move to next participant or finish
+    """
+    user_id = update.effective_user.id
+    lang = context.user_data.get('language', 'en')
+    text = update.message.text
+
+    current_index = context.user_data.get('batch_current_index', 1)
+    total_count = context.user_data.get('batch_total_count', 2)
+    group_id = context.user_data.get('batch_group_id')
+    participant_data = context.user_data.get('batch_current_participant', {})
+    ocr_result = participant_data.get('ocr_result', {})
+
+    if "Re-upload" in text or "Загрузить заново" in text:
+        # Remove last participant from list
+        if context.user_data.get('batch_participants'):
+            context.user_data['batch_participants'].pop()
+
+        await update.message.reply_text(
+            f"📸 Upload passport for participant {current_index}/{total_count} again:" if lang == 'en'
+            else f"📸 Загрузите паспорт участника {current_index}/{total_count} снова:",
+            reply_markup=get_cancel_keyboard(lang)
+        )
+        return BATCH_PASSPORT_UPLOAD
+
+    elif "Edit" in text or "Редактировать" in text:
+        await update.message.reply_text(
+            "✏️ Manual editing not yet implemented.\n\nPlease re-upload the passport." if lang == 'en'
+            else "✏️ Ручное редактирование пока недоступно.\n\nПожалуйста, загрузите паспорт заново.",
+            reply_markup=get_confirm_keyboard(lang)
+        )
+        return BATCH_REVIEW
+
+    elif "Confirm" in text or "Подтвердить" in text:
+        # Save passport data to database
+        try:
+            passport_data = create_passport_data(
+                telegram_id=user_id,
+                full_name=ocr_result.get('full_name', ''),
+                passport_number=ocr_result.get('passport_number', ''),
+                birth_date=datetime.strptime(ocr_result.get('birth_date', '2000-01-01'), '%Y-%m-%d').date(),
+                nationality=ocr_result.get('nationality', ''),
+                gender=ocr_result.get('gender', 'M'),
+                passport_expiry=datetime.strptime(ocr_result.get('passport_expiry', '2030-01-01'), '%Y-%m-%d').date(),
+                passport_photo_file_id=participant_data.get('file_id'),
+                ocr_confidence=ocr_result.get('confidence', 0)
+            )
+
+            # Add participant to group
+            from uuid import UUID
+            add_group_participant(
+                group_id=UUID(group_id),
+                participant_number=current_index,
+                passport_data_id=passport_data.id
+            )
+
+            logger.info(f"Batch participant {current_index}/{total_count} saved for group {group_id}")
+
+        except Exception as e:
+            logger.error(f"Error saving batch participant: {e}")
+            await update.message.reply_text(
+                "❌ Error saving data. Please try again." if lang == 'en'
+                else "❌ Ошибка сохранения данных. Попробуйте снова."
+            )
+            return BATCH_REVIEW
+
+        # Check if we need more participants
+        if current_index < total_count:
+            context.user_data['batch_current_index'] = current_index + 1
+            next_index = current_index + 1
+
+            await update.message.reply_text(
+                f"""✅ Participant {current_index} saved!
+
+📸 Upload passport for participant {next_index}/{total_count}:""" if lang == 'en'
+                else f"""✅ Участник {current_index} сохранен!
+
+📸 Загрузите паспорт участника {next_index}/{total_count}:""",
+                reply_markup=get_cancel_keyboard(lang)
+            )
+            return BATCH_PASSPORT_UPLOAD
+        else:
+            # All participants collected, show review
+            participants = context.user_data.get('batch_participants', [])
+
+            review_text = f"""✅ All {total_count} passports collected!
+
+📋 Review group application:
+
+""" if lang == 'en' else f"""✅ Все {total_count} паспортов собраны!
+
+📋 Проверьте групповую заявку:
+
+"""
+
+            for i, p in enumerate(participants, 1):
+                ocr = p.get('ocr_result', {})
+                review_text += f"{i}. {ocr.get('full_name', 'N/A')} ({ocr.get('nationality', 'N/A')})\n"
+
+            review_text += "\n" + ("Proceed to country selection?" if lang == 'en'
+                                  else "Перейти к выбору страны?")
+
+            await update.message.reply_text(
+                review_text,
+                reply_markup=get_yes_no_keyboard(lang)
+            )
+            return BATCH_CONFIRM
+
+    else:
+        await update.message.reply_text(
+            "Please use the buttons:" if lang == 'en' else "Пожалуйста, используйте кнопки:",
+            reply_markup=get_confirm_keyboard(lang)
+        )
+        return BATCH_REVIEW
+
+
+async def batch_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    US-018: Confirm group and proceed to application
+
+    Functional:
+    - User confirms all participants
+    - Proceed to country selection and document upload
+    - All participants will use same country/visa type
+    """
+    user_id = update.effective_user.id
+    lang = context.user_data.get('language', 'en')
+    text = update.message.text
+
+    if "Yes" in text or "Да" in text:
+        # Get first participant's nationality for country filtering
+        participants = context.user_data.get('batch_participants', [])
+        if participants:
+            first_ocr = participants[0].get('ocr_result', {})
+            nationality = first_ocr.get('nationality', 'Unknown')
+
+            await update.message.reply_text(
+                f"""✅ Group confirmed!
+
+🌏 Select destination country
+
+Your nationality: {nationality} (from first passport)
+
+Popular destinations:""" if lang == 'en'
+                else f"""✅ Группа подтверждена!
+
+🌏 Выберите страну назначения
+
+Ваше гражданство: {nationality} (из первого паспорта)
+
+Популярные направления:""",
+                reply_markup=get_country_keyboard(lang, nationality)
+            )
+
+            return COUNTRY_SELECT
+    else:
+        # Cancel batch mode
+        await update.message.reply_text(
+            "❌ Batch application cancelled." if lang == 'en'
+            else "❌ Групповая заявка отменена.",
+            reply_markup=get_main_menu_keyboard(lang)
+        )
+        context.user_data.clear()
+        return ConversationHandler.END
+
 
 # ============================================================================
 # US-013: Visa Status Dashboard
@@ -1450,6 +1788,7 @@ __all__ = [
     'LANGUAGE_SELECT', 'MODE_SELECT', 'PASSPORT_UPLOAD', 'PASSPORT_CONFIRM',
     'COUNTRY_SELECT', 'PHOTO_UPLOAD', 'TICKET_UPLOAD', 'TICKET_CHOICE',
     'SUBMIT_CONFIRM', 'DATA_DELETE_CONFIRM',
+    'BATCH_COUNT', 'BATCH_PASSPORT_UPLOAD', 'BATCH_REVIEW', 'BATCH_CONFIRM',
 
     # Handlers
     'start', 'language_select', 'mode_select',
@@ -1458,6 +1797,8 @@ __all__ = [
     'photo_upload_prompt', 'photo_upload',
     'ticket_upload_prompt', 'ticket_choice', 'ticket_upload',
     'submit_confirm_prompt', 'submit_application',
+    'batch_mode_start', 'batch_count_receive', 'batch_passport_upload',
+    'batch_review_confirm', 'batch_confirm',
     'status_command', 'help_command',
     'delete_data_command', 'delete_data_confirm',
     'cancel', 'handle_menu_buttons',

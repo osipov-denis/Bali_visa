@@ -16,8 +16,9 @@ from sqlalchemy.orm import sessionmaker, Session
 # Import models and operations from db/ module
 import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
-from db.models import User, PassportData, Visa, VisaDocument, Base
+from db.models import User, PassportData, Visa, VisaDocument, VisaExtension, GroupApplication, GroupParticipant, Base
 from db import operations
+from uuid import UUID
 
 logger = logging.getLogger(__name__)
 
@@ -213,6 +214,92 @@ def add_visa_document(
             file_id=file_id,
             file_size=file_size
         )
+
+
+# ==================== VISA EXTENSION OPERATIONS ====================
+
+def create_visa_extension(
+    visa_id: int,
+    extension_number: int,
+    status: str = "pending",
+    ticket_file_id: Optional[str] = None
+) -> VisaExtension:
+    """Create a visa extension request."""
+    with get_db_session() as session:
+        return operations.create_visa_extension(
+            session,
+            visa_id=visa_id,
+            extension_number=extension_number,
+            status=status,
+            ticket_file_id=ticket_file_id
+        )
+
+
+def get_visa_extensions(visa_id: int) -> List[VisaExtension]:
+    """Get all extensions for a visa."""
+    with get_db_session() as session:
+        return operations.get_visa_extensions(session, visa_id)
+
+
+def update_extension_status(
+    extension_id: int,
+    status: str,
+    new_expiry_date: Optional[date] = None
+) -> Optional[VisaExtension]:
+    """Update extension status."""
+    with get_db_session() as session:
+        return operations.update_extension_status(
+            session,
+            extension_id=extension_id,
+            status=status,
+            new_expiry_date=new_expiry_date
+        )
+
+
+# ==================== GROUP APPLICATION OPERATIONS ====================
+
+def create_group_application(
+    telegram_id: int,
+    participant_count: int,
+    total_cost: Optional[float] = None
+) -> GroupApplication:
+    """Create a group visa application."""
+    with get_db_session() as session:
+        return operations.create_group_application(
+            session,
+            created_by_user_id=telegram_id,
+            participant_count=participant_count,
+            total_cost=total_cost
+        )
+
+
+def get_group_application(group_id: UUID) -> Optional[GroupApplication]:
+    """Get group application by group_id."""
+    with get_db_session() as session:
+        return operations.get_group_application(session, group_id)
+
+
+def add_group_participant(
+    group_id: UUID,
+    participant_number: int,
+    passport_data_id: Optional[int] = None,
+    visa_id: Optional[int] = None
+) -> GroupParticipant:
+    """Add a participant to a group application."""
+    with get_db_session() as session:
+        return operations.add_group_participant(
+            session,
+            group_id=group_id,
+            participant_number=participant_number,
+            passport_data_id=passport_data_id,
+            visa_id=visa_id
+        )
+
+
+def get_group_participants(group_id: UUID) -> List[GroupParticipant]:
+    """Get all participants in a group."""
+    with get_db_session() as session:
+        return operations.get_group_participants(session, group_id)
 
 
 # ==================== BACKWARD COMPATIBILITY ====================
