@@ -1,0 +1,11 @@
+# Scheduler Service Dependencies
+# Install with: pip install -r requirements.txt
+
+# Job Scheduling
+APScheduler==3.10.4
+
+# Database
+sqlalchemy==2.0.23
+
+# Logging (built-in, listed for reference)
+# logging - Python standard library
