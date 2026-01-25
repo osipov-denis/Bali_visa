@@ -308,10 +308,10 @@ evisa-api/
 #### Task 4: Telegram Bot Refactor ⏳ IN PROGRESS
 **Priority:** P0
 **Estimated:** 5 days
-**Status:** 1/6 subtasks completed (2026-01-25)
+**Status:** 2/6 subtasks completed (2026-01-25)
 
 - [x] 4.1 Migrate database.py to PostgreSQL models ✅ COMPLETED
-- [ ] 4.2 Add API client for evisa-api (httpx)
+- [x] 4.2 Add API client for evisa-api (httpx) ✅ COMPLETED
 - [ ] 4.3 Update handlers.py to new 29 user stories
 - [ ] 4.4 Implement batch mode (group applications)
 - [ ] 4.5 Add visa status dashboard
@@ -419,6 +419,67 @@ evisa-api/
 ---
 
 ## 🔄 Change Log
+
+### 2026-01-25 - Task 4.2 Completed: eVisa API Client (httpx) ✅
+**Completed by:** Claude Agent
+**Time:** <0.5 days
+**Part of:** Task 4 - Telegram Bot Refactor (2/6 subtasks done)
+
+Implemented async HTTP client for evisa-api FastAPI service:
+- Created evisa_client.py module with httpx-based async client
+- Supports all eVisa API endpoints (submit, health, readiness)
+- Comprehensive error handling with custom exceptions
+- Automatic retries with exponential backoff
+- Date serialization for passport data
+- Context manager support for resource cleanup
+- Full test suite with 15+ test cases
+- Comprehensive documentation in EVISA_CLIENT_README.md
+
+Features:
+- EVISAClient class with async/await support
+- submit_visa_application() method for visa submission
+  - Accepts passport data, document file_ids, visa type, etc.
+  - Returns payment URL, application ID, temp email credentials
+  - 5-minute default timeout (configurable)
+  - 2 automatic retries with exponential backoff
+- health_check() for service health monitoring
+- readiness_check() for deployment readiness
+- Convenience functions: submit_visa(), check_health()
+
+Error handling:
+- EVISAClientError (base exception)
+- EVISATimeoutError (request timeout)
+- EVISAValidationError (400 validation errors)
+- EVISAServerError (5xx server errors)
+
+Configuration:
+- config.py: Added EVISA_API_URL, EVISA_API_TIMEOUT, EVISA_API_MAX_RETRIES
+- .env: Added environment variables for eVisa API
+- requirements.txt: Added httpx==0.27.0
+
+Files created:
+- telegram_bot/evisa_client.py (420 lines, async HTTP client)
+- telegram_bot/test_evisa_client.py (350 lines, comprehensive tests)
+- telegram_bot/EVISA_CLIENT_README.md (600+ lines, documentation)
+
+Files modified:
+- telegram_bot/config.py (added eVisa API settings)
+- telegram_bot/requirements.txt (added httpx dependency)
+
+Integration ready:
+- Bot handlers can now call evisa-api service
+- Supports Telegram file_ids and URLs for documents
+- Handles temp email creation and credential storage
+- Ready for use in visa submission flow (Task 4.3)
+
+Benefits:
+- Clean async API matching Telegram bot architecture
+- Robust error handling for production use
+- Well-tested with mock-based unit tests
+- Comprehensive documentation with examples
+- Easy integration with bot conversation handlers
+
+**Next subtask:** 4.3 - Update handlers.py to new 29 user stories
 
 ### 2026-01-25 - Task 4.1 Completed: Database Migration to PostgreSQL ✅
 **Completed by:** Claude Agent
@@ -626,20 +687,20 @@ Files created:
 ## 📋 Next Action for ralph-once.sh
 
 **Current Task:** Task 4 - Telegram Bot Refactor
-**Status:** IN PROGRESS (Subtask 1 COMPLETED)
+**Status:** IN PROGRESS (Subtasks 1-2 COMPLETED)
 **Priority:** P0 (CRITICAL - integration layer)
 **Estimated:** 5 days
 **Owner:** Claude Agent
 
 **Progress:**
 - [x] 4.1 Migrate database.py to PostgreSQL models (COMPLETED 2026-01-25)
-- [ ] 4.2 Add API client for evisa-api (httpx)
+- [x] 4.2 Add API client for evisa-api (httpx) (COMPLETED 2026-01-25)
 - [ ] 4.3 Update handlers.py to new 29 user stories from PRD
 - [ ] 4.4 Implement batch mode (group applications)
 - [ ] 4.5 Add visa status dashboard
 - [ ] 4.6 Language selection (RU/EN)
 
-**Next Subtask:** 4.2 - Add API client for evisa-api (httpx)
+**Next Subtask:** 4.3 - Update handlers.py to new 29 user stories from PRD
 
 ---
 
