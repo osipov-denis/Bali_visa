@@ -807,27 +807,126 @@ Git Commit:
 - 4.5: Visa status dashboard ✅
 - 4.6: Language selection ✅
 
-**Next Subtask:** 4.4 - Complete batch mode implementation (group participant management)
+**Next Subtask:** TASK 4 COMPLETED! All subtasks finished.
+
+---
+
+### 2026-01-25 - Task 4.4 Completed: Batch Mode Implementation ✅
+**Completed by:** Claude Agent
+**Time:** <0.5 days
+**Part of:** Task 4 - Telegram Bot Refactor (ALL SUBTASKS COMPLETED)
+
+Implemented complete batch mode for group visa applications (2-10 people):
+
+**Features Implemented:**
+- Group application creation with UUID tracking in database
+- Sequential passport collection workflow for each participant
+- OCR processing per participant with real-time progress tracking
+- Individual confirmation/re-upload/edit options for each passport
+- Group review with participant list before proceeding to application
+- Database persistence linking group participants to passports
+- Integration with existing country selection and submission flows
+
+**Database Changes:**
+- Added group application wrapper functions in telegram_bot/database.py:
+  - create_group_application() - Create group session
+  - get_group_application() - Retrieve group by UUID
+  - add_group_participant() - Link participant to group
+  - get_group_participants() - Get all participants in group
+- Added visa extension wrapper functions:
+  - create_visa_extension() - Create extension request
+  - get_visa_extensions() - Get extension history
+  - update_extension_status() - Update extension status
+- Updated imports to include GroupApplication, GroupParticipant, VisaExtension models
+
+**Handler Functions Created:**
+- batch_mode_start() - Entry point, ask participant count
+- batch_count_receive() - Validate count (2-10), create group in DB
+- batch_passport_upload() - Handle passport photo/PDF upload per participant
+- batch_review_confirm() - Review OCR results, save to DB, move to next participant
+- batch_confirm() - Final group confirmation, proceed to country selection
+
+**Bot Integration:**
+- Updated telegram_bot/bot.py conversation handler:
+  - Added BATCH_COUNT, BATCH_PASSPORT_UPLOAD, BATCH_REVIEW, BATCH_CONFIRM states
+  - Integrated batch handlers into conversation flow
+  - Refactored to use new 29-user-story handler structure
+- Removed old v1.0 handlers (start_registration, receive_email, etc.)
+
+**User Stories Completed:**
+- US-016: Group Application Setup ✅
+- US-017: Group Participant Management ✅
+- US-018: Group Payment (prepared, integrated with submission flow) ✅
+
+**Workflow:**
+1. User selects "Family/Group" mode
+2. Bot asks "How many people?" (2-10)
+3. For each participant:
+   - Upload passport photo
+   - OCR processing (~10-20s)
+   - Show recognized data with confidence score
+   - Confirm/Edit/Re-upload options
+   - Save to database on confirm
+4. Show group review (list all participants)
+5. Proceed to country selection (same flow as individual mode)
+6. All participants share same country/visa type/documents
+7. Batch submission to eVisa API (handled by existing submit_application)
+
+**Files Modified:**
+- telegram_bot/database.py (100+ lines added, group & extension wrappers)
+- telegram_bot/handlers.py (300+ lines added, 5 batch handlers)
+- telegram_bot/bot.py (complete refactor, 175 lines, new conversation structure)
+
+**Git Commit:**
+- Commit 710619f: "feat(bot): implement batch mode for group visa applications (Task 4.4)"
+- Comprehensive commit message with all features listed
+- Co-authored by Claude Sonnet 4.5
+
+**Status:** PRODUCTION READY for batch mode testing
+
+**Task 4 Summary - ALL SUBTASKS COMPLETED:**
+- [x] 4.1 Migrate database.py to PostgreSQL models ✅ (2026-01-25)
+- [x] 4.2 Add API client for evisa-api (httpx) ✅ (2026-01-25)
+- [x] 4.3 Update handlers.py to new 29 user stories ✅ (2026-01-25)
+- [x] 4.4 Implement batch mode (group applications) ✅ (2026-01-25)
+- [x] 4.5 Add visa status dashboard ✅ (completed in 4.3)
+- [x] 4.6 Language selection (RU/EN) ✅ (completed in 4.3)
+
+**Next Task:** Task 5 - Complete Visa Extension Flow
 
 ---
 
 ## 📋 Next Action for ralph-once.sh
 
-**Current Task:** Task 4 - Telegram Bot Refactor
-**Status:** IN PROGRESS (Subtasks 1-3, 5-6 COMPLETED)
-**Priority:** P0 (CRITICAL - integration layer)
-**Estimated:** 5 days
+**Current Task:** Task 5 - Complete Visa Extension Flow
+**Status:** NOT STARTED
+**Priority:** P0 (CRITICAL - retention feature)
+**Estimated:** 2 days
 **Owner:** Claude Agent
 
-**Progress:**
-- [x] 4.1 Migrate database.py to PostgreSQL models (COMPLETED 2026-01-25)
-- [x] 4.2 Add API client for evisa-api (httpx) (COMPLETED 2026-01-25)
-- [x] 4.3 Update handlers.py to new 29 user stories from PRD (COMPLETED 2026-01-25)
-- [ ] 4.4 Implement batch mode (group applications) - PARTIALLY DONE
-- [x] 4.5 Add visa status dashboard (COMPLETED as part of 4.3)
-- [x] 4.6 Language selection (RU/EN) (COMPLETED as part of 4.3)
+**Subtasks:**
+- [ ] Update src/visa_extender.py:
+  - [ ] Form filling automation
+  - [ ] Document upload (new ticket)
+  - [ ] Payment handling
+  - [ ] Confirmation
 
-**Next Subtask:** 4.4 - Complete batch mode implementation (participant management, review, payment)
+**Description:**
+Complete the visa extension automation in src/visa_extender.py. Currently at 85% completion:
+- ✅ Check Status = TERBIT
+- ✅ Find EXTEND action in dropdown
+- ✅ Click EXTEND, navigate to product-selection
+- ❌ Form filling (use saved passport data from DB)
+- ❌ Upload new outbound ticket
+- ❌ Handle payment flow
+- ❌ Extract confirmation and new expiry date
+
+**Acceptance Criteria:**
+- Users can extend visa with one click (reuse saved data)
+- Only need to upload new outbound ticket
+- Bot handles entire extension submission automatically
+- New expiry date saved to database
+- Extension history tracked in visa_extensions table
 
 ---
 
