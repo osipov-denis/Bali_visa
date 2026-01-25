@@ -15,6 +15,11 @@ BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "8101572294:AAFheGH0vVkJr5_JsKx1XM7s
 # Database (PostgreSQL)
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://user:password@localhost:5432/visa_bot")
 
+# eVisa API Configuration
+EVISA_API_URL = os.getenv("EVISA_API_URL", "http://localhost:8000")
+EVISA_API_TIMEOUT = float(os.getenv("EVISA_API_TIMEOUT", "300.0"))  # 5 minutes
+EVISA_API_MAX_RETRIES = int(os.getenv("EVISA_API_MAX_RETRIES", "2"))
+
 # Storage
 UPLOADS_DIR = Path(__file__).parent / "uploads"
 UPLOADS_DIR.mkdir(exist_ok=True)
