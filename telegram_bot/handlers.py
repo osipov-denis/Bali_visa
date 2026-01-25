@@ -45,6 +45,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "services"))
 from ocr_service import scan_passport_async
+from dummy_ticket_service import create_dummy_ticket, TicketProvider
 
 from evisa_client import submit_visa
 from storage import save_file, delete_user_files
@@ -947,49 +948,13 @@ async def ticket_choice(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return TICKET_UPLOAD
 
     elif "No" in text or "Нет" in text or "help" in text.lower() or "помощь" in text.lower():
-        # User needs dummy ticket
+        # User needs dummy ticket - proceed to dummy ticket flow
         await update.message.reply_text(
-            """🎫 Dummy Ticket Service
-
-We can create a valid return flight booking for your visa.
-
-📅 Outbound date: Enter your travel date
-📅 Return date: Enter your return date
-
-Route:
-From: Your city
-To: Bali (DPS)
-
-💰 Cost: $10
-⏱️ Valid: 48 hours
-
-Note: This feature is coming soon. For now, please use dummy ticket services like:
-• dummyticket.com
-• bestdummyticket.com
-
-Upload the ticket when ready.""" if lang == 'en'
-            else """🎫 Сервис временных билетов
-
-Мы можем создать действительное бронирование обратного рейса для вашей визы.
-
-📅 Дата вылета: Введите дату поездки
-📅 Дата возврата: Введите дату возврата
-
-Маршрут:
-Откуда: Ваш город
-Куда: Бали (DPS)
-
-💰 Стоимость: $10
-⏱️ Срок действия: 48 часов
-
-Примечание: Эта функция скоро будет доступна. Пока используйте сервисы временных билетов:
-• dummyticket.com
-• bestdummyticket.com
-
-Загрузите билет когда будет готов.""",
+            "📅 When do you plan to leave the country? Enter date (YYYY-MM-DD):" if lang == 'en'
+            else "📅 Когда вы планируете покинуть страну? Введите дату (ГГГГ-ММ-ДД):",
             reply_markup=get_cancel_keyboard(lang)
         )
-        return TICKET_UPLOAD
+        return DUMMY_TICKET_DETAILS
 
     else:
         await update.message.reply_text(
@@ -997,6 +962,175 @@ Upload the ticket when ready.""" if lang == 'en'
             reply_markup=get_ticket_choice_keyboard(lang)
         )
         return TICKET_CHOICE
+
+async def dummy_ticket_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    US-028: Dummy Ticket Service
+
+    Handle departure date input and create dummy ticket booking.
+    """
+    lang = context.user_data.get('language', 'en')
+    user_id = update.effective_user.id
+    departure_date_input = update.message.text.strip()
+
+    # Check for cancel
+    if get_text(lang, 'cancel') in departure_date_input or "Отмена" in departure_date_input:
+        await update.message.reply_text(
+            "Cancelled. Going back to ticket upload." if lang == 'en' else "Отменено. Возврат к загрузке билета.",
+            reply_markup=get_ticket_choice_keyboard(lang)
+        )
+        return TICKET_CHOICE
+
+    # Validate date format
+    try:
+        departure_date = datetime.strptime(departure_date_input, "%Y-%m-%d")
+
+        # Validate date is in future
+        if departure_date.date() <= datetime.now().date():
+            await update.message.reply_text(
+                "❌ Departure date must be in the future. Please try again (YYYY-MM-DD):" if lang == 'en'
+                else "❌ Дата вылета должна быть в будущем. Попробуйте снова (ГГГГ-ММ-ДД):",
+                reply_markup=get_cancel_keyboard(lang)
+            )
+            return DUMMY_TICKET_DETAILS
+
+        # Get passport data
+        passport_data = context.user_data.get('passport_data', {})
+        user = get_user(user_id)
+
+        if not passport_data or not user:
+            await update.message.reply_text(
+                "❌ Passport data not found. Please restart the application process." if lang == 'en'
+                else "❌ Данные паспорта не найдены. Пожалуйста, начните процесс заново.",
+                reply_markup=get_main_menu_keyboard(lang)
+            )
+            return ConversationHandler.END
+
+        # Show progress
+        progress_msg = await update.message.reply_text(
+            "⏳ Creating dummy ticket booking..." if lang == 'en'
+            else "⏳ Создаём заявку на временный билет..."
+        )
+
+        # Get country info
+        country = context.user_data.get('country', 'Indonesia')
+
+        # Set default departure/arrival cities based on country
+        if country.lower() == 'indonesia':
+            departure_city = "Denpasar, Indonesia"
+            departure_airport = "DPS"
+        else:
+            departure_city = f"{country}"
+            departure_airport = "XXX"  # Generic
+
+        # Default arrival (Singapore is common destination from Indonesia)
+        arrival_city = "Singapore"
+        arrival_airport = "SIN"
+
+        # Create dummy ticket booking
+        response = await create_dummy_ticket(
+            full_name=passport_data.get('full_name', 'Unknown'),
+            passport_number=passport_data.get('passport_number', 'Unknown'),
+            nationality=passport_data.get('nationality', 'Unknown'),
+            date_of_birth=passport_data.get('date_of_birth', '1990-01-01'),
+            departure_date=departure_date_input,
+            email=user.get('email', f"user{user_id}@temporary.com"),
+            departure_city=departure_city,
+            departure_airport=departure_airport,
+            arrival_city=arrival_city,
+            arrival_airport=arrival_airport,
+            provider=TicketProvider.MANUAL_ORDER
+        )
+
+        # Delete progress message
+        await progress_msg.delete()
+
+        if response.success:
+            # Format message for user
+            message = f"""✅ Dummy Ticket Booking Created
+
+📋 Booking Reference: {response.booking_reference}
+
+👤 Passenger: {passport_data.get('full_name', 'Unknown')}
+🔢 Passport: {passport_data.get('passport_number', 'Unknown')}
+
+✈️ Flight Details:
+• From: {departure_city} ({departure_airport})
+• To: {arrival_city} ({arrival_airport})
+• Date: {departure_date_input}
+
+💰 Cost: ${response.payment_amount} USD
+⏱️ Validity: {response.validity_hours} hours
+
+📝 Next Steps:
+1. Visit a dummy ticket service:
+   • OnwardTicket.com (recommended)
+   • BestOnwardTicket.com
+
+2. Enter the details above when ordering
+
+3. Upload the ticket PDF when received
+
+⏱️ Tickets are usually delivered within 5-30 minutes
+
+When you receive your ticket, upload it below:""" if lang == 'en' else f"""✅ Заявка на временный билет создана
+
+📋 Номер бронирования: {response.booking_reference}
+
+👤 Пассажир: {passport_data.get('full_name', 'Unknown')}
+🔢 Паспорт: {passport_data.get('passport_number', 'Unknown')}
+
+✈️ Детали рейса:
+• Откуда: {departure_city} ({departure_airport})
+• Куда: {arrival_city} ({arrival_airport})
+• Дата: {departure_date_input}
+
+💰 Стоимость: ${response.payment_amount} USD
+⏱️ Срок действия: {response.validity_hours} часов
+
+📝 Следующие шаги:
+1. Посетите сервис временных билетов:
+   • OnwardTicket.com (рекомендуется)
+   • BestOnwardTicket.com
+
+2. Введите детали выше при заказе
+
+3. Загрузите PDF билета когда получите
+
+⏱️ Билеты обычно приходят в течение 5-30 минут
+
+Когда получите билет, загрузите его ниже:"""
+
+            # Store booking reference
+            context.user_data['dummy_ticket_booking_ref'] = response.booking_reference
+
+            await update.message.reply_text(
+                message,
+                reply_markup=get_cancel_keyboard(lang)
+            )
+
+            # Proceed to ticket upload
+            return TICKET_UPLOAD
+
+        else:
+            # Error creating booking
+            await update.message.reply_text(
+                f"❌ Failed to create dummy ticket booking: {response.message}\n\n"
+                f"Please try again or upload your own ticket." if lang == 'en'
+                else f"❌ Не удалось создать заявку: {response.message}\n\n"
+                f"Попробуйте снова или загрузите свой билет.",
+                reply_markup=get_ticket_choice_keyboard(lang)
+            )
+            return TICKET_CHOICE
+
+    except ValueError:
+        # Invalid date format
+        await update.message.reply_text(
+            "❌ Invalid date format. Please use YYYY-MM-DD (e.g., 2026-03-15):" if lang == 'en'
+            else "❌ Неверный формат даты. Используйте ГГГГ-ММ-ДД (например, 2026-03-15):",
+            reply_markup=get_cancel_keyboard(lang)
+        )
+        return DUMMY_TICKET_DETAILS
 
 async def ticket_upload(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """

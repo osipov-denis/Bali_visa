@@ -30,7 +30,7 @@ from handlers import (
     passport_upload_prompt, passport_upload, passport_confirm,
     country_select_prompt, country_select,
     photo_upload_prompt, photo_upload,
-    ticket_upload_prompt, ticket_choice, ticket_upload,
+    ticket_upload_prompt, ticket_choice, dummy_ticket_details, ticket_upload,
     submit_confirm_prompt, submit_application,
     batch_mode_start, batch_count_receive, batch_passport_upload,
     batch_review_confirm, batch_confirm,
@@ -84,6 +84,9 @@ def create_application() -> Application:
             ],
             TICKET_CHOICE: [
                 MessageHandler(filters.TEXT & ~filters.COMMAND, ticket_choice)
+            ],
+            DUMMY_TICKET_DETAILS: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, dummy_ticket_details)
             ],
             TICKET_UPLOAD: [
                 MessageHandler(filters.PHOTO | filters.Document.ALL, ticket_upload)

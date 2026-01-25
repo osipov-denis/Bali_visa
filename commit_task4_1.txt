@@ -1,0 +1,27 @@
+Task 4.1: Migrate database.py to PostgreSQL models
+
+Migrated telegram_bot/database.py from SQLite to PostgreSQL schema.
+
+Changes:
+- Refactored database.py to use db/models.py (7-table schema)
+- Wrapper functions maintain backward compatibility
+- Updated config.py to use PostgreSQL URL
+- Created comprehensive test suite (test_database_migration.py)
+- Documented migration in DATABASE_MIGRATION.md
+
+New features supported:
+- Separate passport_data table with OCR confidence
+- Visas table with encrypted credentials
+- Visa documents using file_ids (Telegram best practice)
+- Group applications and participants
+- Notification audit trail
+
+API compatibility:
+- get_user(), create_or_update_user(), delete_user() preserved
+- New functions: get_passport_data(), create_visa(), etc.
+- Field mapping: telegram_username -> username, etc.
+- Deprecated: update_user_step() (use ConversationHandler state)
+
+Testing: Run python telegram_bot/test_database_migration.py
+
+Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>

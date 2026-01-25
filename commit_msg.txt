@@ -1,0 +1,25 @@
+feat: eVisa API Service (FastAPI) with automation
+
+Implemented Task 3: Complete FastAPI service for automated eVisa submission.
+
+Features:
+- FastAPI REST API with POST /evisa/submit endpoint
+- Pydantic schemas for request/response validation
+- BaseParser class for Playwright automation (reusable)
+- EVISAParser for evisa.imigrasi.go.id automation
+- 2captcha integration for automatic CAPTCHA solving
+- mail.tm integration for temporary email creation
+- Health check endpoints (/health, /health/ready)
+- Docker containerization with Chromium
+
+Components created:
+- api/routes.py, api/schemas.py
+- parsers/base_parser.py, parsers/evisa_parser.py
+- services/captcha_solver.py, services/email_service.py
+- main.py, Dockerfile, requirements.txt, README.md
+
+API Flow: temp email → browser init → register/login → fill form → solve CAPTCHA → submit → return payment URL
+
+Integration: Telegram bot calls POST /evisa/submit and gets payment URL
+
+Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>
