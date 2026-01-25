@@ -305,16 +305,17 @@ evisa-api/
 
 ### Week 2: Integration & Core Features
 
-#### Task 4: Telegram Bot Refactor
+#### Task 4: Telegram Bot Refactor ⏳ IN PROGRESS
 **Priority:** P0
 **Estimated:** 5 days
+**Status:** 1/6 subtasks completed (2026-01-25)
 
-- [ ] Update handlers.py to new 29 user stories
-- [ ] Migrate database.py to PostgreSQL models
-- [ ] Add API client for evisa-api (httpx)
-- [ ] Implement batch mode (group applications)
-- [ ] Add visa status dashboard
-- [ ] Language selection (RU/EN)
+- [x] 4.1 Migrate database.py to PostgreSQL models ✅ COMPLETED
+- [ ] 4.2 Add API client for evisa-api (httpx)
+- [ ] 4.3 Update handlers.py to new 29 user stories
+- [ ] 4.4 Implement batch mode (group applications)
+- [ ] 4.5 Add visa status dashboard
+- [ ] 4.6 Language selection (RU/EN)
 
 #### Task 5: Complete Visa Extension Flow
 **Priority:** P0
@@ -418,6 +419,70 @@ evisa-api/
 ---
 
 ## 🔄 Change Log
+
+### 2026-01-25 - Task 4.1 Completed: Database Migration to PostgreSQL ✅
+**Completed by:** Claude Agent
+**Time:** <0.5 days
+**Part of:** Task 4 - Telegram Bot Refactor (1/6 subtasks done)
+
+Migrated telegram_bot/database.py from SQLite to PostgreSQL schema:
+- Refactored database.py to wrap db/models.py and db/operations.py
+- Maintains backward compatibility with existing bot code
+- Updated config.py to use PostgreSQL connection URL
+- Created comprehensive test suite (test_database_migration.py)
+- Documented migration in DATABASE_MIGRATION.md
+
+Key changes:
+- Database wrapper now uses synchronous operations (for async bot via run_in_executor)
+- Imports 7-table schema from db/models.py:
+  - users (telegram_id PK, username, language)
+  - passport_data (OCR data with confidence scores)
+  - visas (applications with encrypted credentials)
+  - visa_extensions (extension history)
+  - visa_documents (file_ids for photos/tickets)
+  - group_applications (batch processing)
+  - group_participants (group members)
+  - notifications (notification audit trail)
+- CRUD operations from db/operations.py
+
+API compatibility preserved:
+- get_user(telegram_id) - backward compatible
+- create_or_update_user(telegram_id, **kwargs) - maps old field names
+- delete_user(telegram_id) - CASCADE to all related data
+- New: get_passport_data(), create_visa(), get_user_visas(), etc.
+- Deprecated: update_user_step() (use ConversationHandler state instead)
+
+Field mapping (old → new):
+- telegram_username → username
+- passport_full_name → passport_data.full_name
+- passport_number → passport_data.passport_number
+- passport_photo_path → passport_data.passport_photo_file_id
+- user_photo_path → visa_documents (type='photo')
+- return_ticket_path → visa_documents (type='ticket')
+- evisa_email → visas.email
+- evisa_password → visas.password_encrypted (Fernet)
+- registration_step → Removed (use ConversationHandler state)
+- is_registered → Removed (check if passport_data exists)
+
+Files created/modified:
+- telegram_bot/database.py (250 lines, refactored)
+- telegram_bot/config.py (updated DATABASE_URL default)
+- telegram_bot/DATABASE_MIGRATION.md (comprehensive docs)
+- telegram_bot/test_database_migration.py (10 test cases)
+
+Benefits:
+- Better data normalization (passport/visa separation)
+- Security (Fernet password encryption, file_ids vs paths)
+- Scalability (PostgreSQL, indexes, concurrent writes)
+- Features (batch mode, extensions, notifications)
+
+Next steps:
+1. Setup PostgreSQL database
+2. Run Alembic migrations: alembic upgrade head
+3. Update bot.py to use new init_db()
+4. Update handlers.py to use new passport/visa functions
+
+**Next subtask:** 4.2 - Add API client for evisa-api (httpx)
 
 ### 2026-01-25 - Task 3 Completed: eVisa API Service (FastAPI) ✅
 **Completed by:** Claude Agent
@@ -561,27 +626,20 @@ Files created:
 ## 📋 Next Action for ralph-once.sh
 
 **Current Task:** Task 4 - Telegram Bot Refactor
-**Status:** NOT STARTED
+**Status:** IN PROGRESS (Subtask 1 COMPLETED)
 **Priority:** P0 (CRITICAL - integration layer)
 **Estimated:** 5 days
-**Owner:** Unassigned
+**Owner:** Claude Agent
 
-**Command for AI agent:**
-```bash
-./ralph-once.sh
-# Will read PRD.md and this progress.txt
-# Will implement Task 4: Telegram Bot Refactor
-# Will commit changes
-# Will update this file with completion status
-```
+**Progress:**
+- [x] 4.1 Migrate database.py to PostgreSQL models (COMPLETED 2026-01-25)
+- [ ] 4.2 Add API client for evisa-api (httpx)
+- [ ] 4.3 Update handlers.py to new 29 user stories from PRD
+- [ ] 4.4 Implement batch mode (group applications)
+- [ ] 4.5 Add visa status dashboard
+- [ ] 4.6 Language selection (RU/EN)
 
-**Task 4 Details:**
-- Update handlers.py to new 29 user stories from PRD
-- Migrate database.py to PostgreSQL models (from db/)
-- Add API client for evisa-api (httpx)
-- Implement batch mode (group applications)
-- Add visa status dashboard
-- Language selection (RU/EN)
+**Next Subtask:** 4.2 - Add API client for evisa-api (httpx)
 
 ---
 

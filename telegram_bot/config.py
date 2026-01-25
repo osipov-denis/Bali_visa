@@ -12,8 +12,8 @@ load_dotenv(env_path)
 # Bot configuration
 BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "8101572294:AAFheGH0vVkJr5_JsKx1XM7s8ncmKyaHD0I")
 
-# Database
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///./visa_bot.db")
+# Database (PostgreSQL)
+DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://user:password@localhost:5432/visa_bot")
 
 # Storage
 UPLOADS_DIR = Path(__file__).parent / "uploads"

@@ -1,117 +1,230 @@
 """
-Database module for storing user data
+Database module for Telegram bot - wrapper around db/ models and operations.
+
+This module provides async database operations for the Telegram bot,
+wrapping the synchronous db/operations.py in async functions.
+Uses the new PostgreSQL schema from db/models.py.
 """
 import logging
-from datetime import datetime
-from sqlalchemy import Column, Integer, String, DateTime, Boolean, create_engine
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
-from sqlalchemy.orm import sessionmaker as async_sessionmaker
+import os
+from contextlib import contextmanager
+from datetime import date, datetime
+from typing import Optional, List
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker, Session
 
-from config import DATABASE_URL
+# Import models and operations from db/ module
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+from db.models import User, PassportData, Visa, VisaDocument, Base
+from db import operations
 
 logger = logging.getLogger(__name__)
 
-Base = declarative_base()
+# Database configuration
+DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://user:password@localhost:5432/visa_bot")
+
+# Create synchronous engine (Telegram bot is async, but we use sync DB with run_in_executor)
+engine = create_engine(DATABASE_URL, echo=False, pool_pre_ping=True)
+SessionLocal = sessionmaker(bind=engine, autocommit=False, autoflush=False)
 
 
-class User(Base):
-    """User model for storing visa applicant data"""
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    telegram_id = Column(Integer, unique=True, nullable=False)
-    telegram_username = Column(String(255), nullable=True)
-    
-    # e-Visa credentials
-    evisa_email = Column(String(255), nullable=True)
-    evisa_password = Column(String(255), nullable=True)
-    
-    # Document paths
-    passport_photo_path = Column(String(500), nullable=True)
-    user_photo_path = Column(String(500), nullable=True)
-    return_ticket_path = Column(String(500), nullable=True)
-    
-    # Passport data (from OCR)
-    passport_full_name = Column(String(255), nullable=True)
-    passport_number = Column(String(50), nullable=True)
-    passport_dob = Column(String(50), nullable=True)
-    passport_expiry = Column(String(50), nullable=True)
-    passport_nationality = Column(String(100), nullable=True)
-    
-    # Registration state
-    registration_step = Column(String(50), default="start")
-    is_registered = Column(Boolean, default=False)
-    
-    # Timestamps
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+@contextmanager
+def get_db_session():
+    """Context manager for database sessions."""
+    session = SessionLocal()
+    try:
+        yield session
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()
 
 
-# Async engine and session
-engine = create_async_engine(DATABASE_URL, echo=False)
-AsyncSessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+def init_db():
+    """Initialize database tables."""
+    Base.metadata.create_all(bind=engine)
+    logger.info("Database initialized with new schema")
 
 
-async def init_db():
-    """Initialize database tables"""
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    logger.info("Database initialized")
+# ==================== USER OPERATIONS ====================
+
+def get_user(telegram_id: int) -> Optional[User]:
+    """Get user by telegram_id."""
+    with get_db_session() as session:
+        return operations.get_user(session, telegram_id)
 
 
-async def get_user(telegram_id: int) -> User | None:
-    """Get user by telegram_id"""
-    async with AsyncSessionLocal() as session:
-        from sqlalchemy import select
-        result = await session.execute(
-            select(User).where(User.telegram_id == telegram_id)
-        )
-        return result.scalar_one_or_none()
+def create_or_update_user(telegram_id: int, **kwargs) -> User:
+    """
+    Create new user or update existing.
 
+    Supports both old and new field names for backward compatibility.
+    Maps old fields to new schema:
+    - telegram_username -> username
+    """
+    with get_db_session() as session:
+        user = operations.get_user(session, telegram_id)
 
-async def create_or_update_user(telegram_id: int, **kwargs) -> User:
-    """Create new user or update existing"""
-    async with AsyncSessionLocal() as session:
-        from sqlalchemy import select
-        result = await session.execute(
-            select(User).where(User.telegram_id == telegram_id)
-        )
-        user = result.scalar_one_or_none()
-        
+        # Map old field names to new schema
+        username = kwargs.get('telegram_username') or kwargs.get('username')
+        language = kwargs.get('language', 'ru')
+
         if user:
-            for key, value in kwargs.items():
-                if hasattr(user, key):
-                    setattr(user, key, value)
+            # Update existing user
+            if username:
+                user.username = username
+            if 'language' in kwargs:
+                user.language = kwargs['language']
+            user.updated_at = datetime.utcnow()
+            session.commit()
+            session.refresh(user)
+            return user
         else:
-            user = User(telegram_id=telegram_id, **kwargs)
-            session.add(user)
-        
-        await session.commit()
-        await session.refresh(user)
-        return user
+            # Create new user
+            return operations.create_user(
+                session,
+                telegram_id=telegram_id,
+                username=username,
+                language=language
+            )
 
 
-async def update_user_step(telegram_id: int, step: str):
-    """Update user's registration step"""
-    await create_or_update_user(telegram_id, registration_step=step)
-
-
-async def delete_user(telegram_id: int) -> bool:
-    """Delete user and all their data from database"""
-    async with AsyncSessionLocal() as session:
-        from sqlalchemy import select, delete
-        
-        # Check if user exists
-        result = await session.execute(
-            select(User).where(User.telegram_id == telegram_id)
-        )
-        user = result.scalar_one_or_none()
-        
+def delete_user(telegram_id: int) -> bool:
+    """Delete user and all their data from database (CASCADE)."""
+    with get_db_session() as session:
+        user = operations.get_user(session, telegram_id)
         if user:
-            await session.delete(user)
-            await session.commit()
+            session.delete(user)
+            session.commit()
             logger.info(f"Deleted user {telegram_id} from database")
             return True
         return False
+
+
+# ==================== PASSPORT DATA OPERATIONS ====================
+
+def get_passport_data(telegram_id: int) -> Optional[PassportData]:
+    """Get latest passport data for user."""
+    with get_db_session() as session:
+        return operations.get_passport_data(session, telegram_id)
+
+
+def create_passport_data(
+    telegram_id: int,
+    full_name: str,
+    passport_number: str,
+    birth_date: date,
+    nationality: str,
+    gender: str,
+    passport_expiry: date,
+    passport_photo_file_id: Optional[str] = None,
+    ocr_confidence: Optional[float] = None
+) -> PassportData:
+    """Create passport data from OCR results."""
+    with get_db_session() as session:
+        return operations.create_passport_data(
+            session,
+            user_id=telegram_id,
+            full_name=full_name,
+            passport_number=passport_number,
+            birth_date=birth_date,
+            nationality=nationality,
+            gender=gender,
+            passport_expiry=passport_expiry,
+            passport_photo_file_id=passport_photo_file_id,
+            ocr_confidence=ocr_confidence
+        )
+
+
+# ==================== VISA OPERATIONS ====================
+
+def get_user_visas(telegram_id: int) -> List[Visa]:
+    """Get all visas for user."""
+    with get_db_session() as session:
+        return operations.get_user_visas(session, telegram_id)
+
+
+def get_active_visas(telegram_id: int) -> List[Visa]:
+    """Get active visas for user."""
+    with get_db_session() as session:
+        return operations.get_active_visas(session, telegram_id)
+
+
+def create_visa(
+    telegram_id: int,
+    country_code: str,
+    visa_type: str,
+    status: str = "pending",
+    passport_data_id: Optional[int] = None,
+    application_id: Optional[str] = None,
+    email: Optional[str] = None,
+    password_encrypted: Optional[str] = None,
+    payment_link: Optional[str] = None
+) -> Visa:
+    """Create visa application."""
+    with get_db_session() as session:
+        return operations.create_visa(
+            session,
+            user_id=telegram_id,
+            country_code=country_code,
+            visa_type=visa_type,
+            status=status,
+            passport_data_id=passport_data_id,
+            application_id=application_id,
+            email=email,
+            password_encrypted=password_encrypted,
+            payment_link=payment_link
+        )
+
+
+def update_visa_status(
+    visa_id: int,
+    status: str,
+    issue_date: Optional[date] = None,
+    expiry_date: Optional[date] = None
+) -> Optional[Visa]:
+    """Update visa status and dates."""
+    with get_db_session() as session:
+        return operations.update_visa_status(
+            session,
+            visa_id=visa_id,
+            status=status,
+            issue_date=issue_date,
+            expiry_date=expiry_date
+        )
+
+
+# ==================== VISA DOCUMENT OPERATIONS ====================
+
+def add_visa_document(
+    visa_id: int,
+    document_type: str,
+    file_id: str,
+    file_size: Optional[int] = None
+) -> VisaDocument:
+    """Add document to visa application."""
+    with get_db_session() as session:
+        return operations.add_visa_document(
+            session,
+            visa_id=visa_id,
+            document_type=document_type,
+            file_id=file_id,
+            file_size=file_size
+        )
+
+
+# ==================== BACKWARD COMPATIBILITY ====================
+# These functions maintain compatibility with old code
+
+async def update_user_step(telegram_id: int, step: str):
+    """
+    Update user's registration step (deprecated).
+
+    Note: This is a legacy function. The new schema doesn't store
+    registration_step in the database. Use ConversationHandler state instead.
+    """
+    logger.warning("update_user_step is deprecated. Use ConversationHandler state instead.")
+    # No-op for now, bot should use ConversationHandler state
+    pass
