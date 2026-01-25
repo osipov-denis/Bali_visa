@@ -1,0 +1,11 @@
+# OCR Service Dependencies
+# Install with: pip install -r services/requirements.txt
+
+# Redis async client
+redis[hiredis]>=5.0.0
+
+# Prometheus metrics
+prometheus-client>=0.19.0
+
+# Async support
+aiofiles>=23.0.0
