@@ -40,7 +40,7 @@ from handlers import (
     submit_confirm_prompt, submit_application,
     batch_mode_start, batch_count_receive, batch_passport_upload,
     batch_review_confirm, batch_confirm,
-    status_command, help_command,
+    status_command, notifications_command, help_command, test_notification_command,
     delete_data_command, delete_data_confirm,
     cancel, handle_menu_buttons,
 )
@@ -134,6 +134,8 @@ def create_application() -> Application:
     # Command handlers (work outside conversation)
     application.add_handler(CommandHandler("help", help_command))
     application.add_handler(CommandHandler("status", status_command))
+    application.add_handler(CommandHandler("notifications", notifications_command))
+    application.add_handler(CommandHandler("testnotify", test_notification_command))
 
     # Menu button handler (fallback for non-conversation menu interactions)
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_menu_buttons))

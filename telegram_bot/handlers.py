@@ -37,7 +37,8 @@ from database import (
     get_passport_data, create_or_update_passport,
     get_user_visas, create_visa, update_visa,
     get_visa_extensions, create_visa_extension,
-    create_group_application, add_group_participant
+    create_group_application, add_group_participant,
+    get_user_notifications, acknowledge_notification
 )
 
 # Services
@@ -186,6 +187,19 @@ Do not close the bot.""",
    You'll need them to check status on visa website.""",
         'help_text': """❓ Help & Support
 
+📋 *Available Commands:*
+• /start - Start new visa application
+• /status - View all your visas
+• /notifications - View notification history
+• /help - Show this help message
+• /testnotify - Test notification system (admin)
+
+🔔 *Notifications:*
+• You'll receive alerts 15, 7, and 3 days before visa expiry
+• Use /notifications to view all past notifications
+
+---
+
 Frequently Asked Questions:
 • How long does visa processing take?
 • Can I modify application after submission?
@@ -302,6 +316,19 @@ You can restart anytime: /start""",
 ⚠️ Сохраните email и пароль!
    Они понадобятся для проверки статуса на сайте визы.""",
         'help_text': """❓ Помощь и Поддержка
+
+📋 *Доступные команды:*
+• /start - Начать новую заявку на визу
+• /status - Посмотреть все ваши визы
+• /notifications - Просмотреть историю уведомлений
+• /help - Показать эту справку
+• /testnotify - Тест системы уведомлений (админ)
+
+🔔 *Уведомления:*
+• Вы получите уведомления за 15, 7 и 3 дня до истечения визы
+• Используйте /notifications для просмотра всех прошлых уведомлений
+
+---
 
 Часто задаваемые вопросы:
 • Сколько времени занимает оформление визы?
@@ -1760,6 +1787,78 @@ async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply_markup=get_main_menu_keyboard(lang, bool([v for v in visas if v.get('status') == 'active']))
     )
 
+
+# ============================================================================
+# US-014: Notification History
+# ============================================================================
+
+async def notifications_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    US-014: Handle /notifications command - show notification history
+
+    Functional:
+    - Show all notifications sent to the user
+    - Display notification type, date, and message preview
+    - Option to view full notification
+    - Mark notifications as read
+    """
+    user_id = update.effective_user.id
+    lang = (await get_user(user_id) or {}).get('language', 'en')
+
+    # Get user notifications (unacknowledged first, then recent)
+    notifications = get_user_notifications(user_id)
+
+    if not notifications:
+        await update.message.reply_text(
+            "🔔 You have no notifications yet." if lang == 'en'
+            else "🔔 У вас пока нет уведомлений.",
+            reply_markup=get_main_menu_keyboard(lang)
+        )
+        return
+
+    # Count unacknowledged notifications
+    unread_count = sum(1 for n in notifications if not n.acknowledged)
+
+    # Build notification list
+    notif_text = (
+        f"🔔 *Notifications* ({unread_count} unread)\n\n" if lang == 'en'
+        else f"🔔 *Уведомления* ({unread_count} непрочитанных)\n\n"
+    )
+
+    # Show last 10 notifications
+    for i, notif in enumerate(notifications[:10], 1):
+        # Status indicator
+        status_icon = "🆕" if not notif.acknowledged else "✅"
+
+        # Format date
+        sent_date = notif.sent_at.strftime('%Y-%m-%d %H:%M')
+
+        # Extract notification type description
+        notif_type = notif.notification_type.replace('_', ' ').title()
+
+        # Show first line of message as preview
+        message_preview = notif.message.split('\n')[0][:50]
+        if len(notif.message.split('\n')[0]) > 50:
+            message_preview += "..."
+
+        notif_text += f"{status_icon} {notif_type}\n"
+        notif_text += f"   📅 {sent_date}\n"
+        notif_text += f"   {message_preview}\n\n"
+
+    # Add footer
+    if len(notifications) > 10:
+        notif_text += (
+            f"\n_Showing 10 of {len(notifications)} notifications_" if lang == 'en'
+            else f"\n_Показано 10 из {len(notifications)} уведомлений_"
+        )
+
+    await update.message.reply_text(
+        notif_text,
+        parse_mode="Markdown",
+        reply_markup=get_main_menu_keyboard(lang)
+    )
+
+
 # ============================================================================
 # US-020: Delete Personal Data (GDPR)
 # ============================================================================
@@ -1990,7 +2089,7 @@ __all__ = [
     'submit_confirm_prompt', 'submit_application',
     'batch_mode_start', 'batch_count_receive', 'batch_passport_upload',
     'batch_review_confirm', 'batch_confirm',
-    'status_command', 'help_command', 'test_notification_command',
+    'status_command', 'notifications_command', 'help_command', 'test_notification_command',
     'delete_data_command', 'delete_data_confirm',
     'cancel', 'handle_menu_buttons',
 ]

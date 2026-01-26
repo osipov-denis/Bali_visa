@@ -302,6 +302,37 @@ def get_group_participants(group_id: UUID) -> List[GroupParticipant]:
         return operations.get_group_participants(session, group_id)
 
 
+# ==================== NOTIFICATION OPERATIONS ====================
+
+def get_user_notifications(user_id: int, acknowledged: Optional[bool] = None):
+    """
+    Get notifications for a user.
+
+    Args:
+        user_id: Telegram user ID
+        acknowledged: Filter by acknowledged status (optional)
+
+    Returns:
+        List of Notification instances
+    """
+    with get_db_session() as session:
+        return operations.get_user_notifications(session, user_id, acknowledged)
+
+
+def acknowledge_notification(notification_id: int):
+    """
+    Mark notification as acknowledged.
+
+    Args:
+        notification_id: Notification ID
+
+    Returns:
+        Updated Notification instance or None
+    """
+    with get_db_session() as session:
+        return operations.acknowledge_notification(session, notification_id)
+
+
 # ==================== BACKWARD COMPATIBILITY ====================
 # These functions maintain compatibility with old code
 
