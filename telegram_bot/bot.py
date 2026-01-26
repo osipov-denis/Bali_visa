@@ -3,6 +3,8 @@ Main Telegram Bot module - Refactored for 29 User Stories
 """
 import logging
 import asyncio
+import sys
+from pathlib import Path
 from telegram import Update
 from telegram.ext import (
     Application,
@@ -14,6 +16,10 @@ from telegram.ext import (
 
 from config import BOT_TOKEN
 from database import init_db
+
+# Add parent directory to path for scheduler imports
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from scheduler.cron_scheduler import VisaMonitoringScheduler
 from handlers import (
     # States
     LANGUAGE_SELECT, MODE_SELECT,
@@ -136,7 +142,7 @@ def create_application() -> Application:
 
 
 async def main():
-    """Start the bot"""
+    """Start the bot with integrated scheduler service"""
     logger.info("=" * 60)
     logger.info("Starting Visa Assistant Telegram Bot (v2.0)")
     logger.info("=" * 60)
@@ -151,13 +157,27 @@ async def main():
     logger.info("Bot is starting...")
     logger.info(f"Bot token: {BOT_TOKEN[:20]}...")
 
-    # Run polling
+    # Initialize and run bot
     await application.initialize()
     await application.start()
     await application.updater.start_polling(allowed_updates=Update.ALL_TYPES)
 
+    logger.info("Bot started successfully")
+
+    # Initialize and start the visa monitoring scheduler
+    logger.info("Initializing visa monitoring scheduler...")
+    scheduler = VisaMonitoringScheduler(
+        telegram_bot=application.bot,  # Pass bot instance for notifications
+        cron_hour=9,  # 9:00 AM UTC daily
+        cron_minute=0,
+        timezone='UTC'
+    )
+    scheduler.start()
+    logger.info("Scheduler started - daily monitoring at 09:00 UTC")
+
     logger.info("=" * 60)
     logger.info("Bot is running! Press Ctrl+C to stop.")
+    logger.info("Scheduler: Daily visa checks at 09:00 UTC")
     logger.info("=" * 60)
 
     # Keep running until interrupted
@@ -165,12 +185,19 @@ async def main():
         while True:
             await asyncio.sleep(1)
     except KeyboardInterrupt:
-        logger.info("Stopping bot...")
+        logger.info("Stopping services...")
     finally:
+        # Stop scheduler first
+        logger.info("Stopping scheduler...")
+        scheduler.stop()
+
+        # Then stop bot
+        logger.info("Stopping bot...")
         await application.updater.stop()
         await application.stop()
         await application.shutdown()
-        logger.info("Bot stopped")
+
+        logger.info("All services stopped successfully")
 
 
 if __name__ == "__main__":

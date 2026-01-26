@@ -1914,26 +1914,83 @@ async def handle_menu_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
         )
 
 # ============================================================================
+# ADMIN/TEST COMMANDS
+# ============================================================================
+
+async def test_notification_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """
+    Test command to trigger visa monitoring job manually.
+    Usage: /testnotify
+
+    This is for testing the scheduler integration and notification delivery.
+    """
+    user_id = update.effective_user.id
+    lang = (await get_user(user_id) or {}).get('language', 'en')
+
+    await update.message.reply_text(
+        "🔄 Running manual visa check..." if lang == 'en' else "🔄 Выполняется ручная проверка виз...",
+    )
+
+    try:
+        # Import scheduler module
+        sys.path.insert(0, str(Path(__file__).parent.parent))
+        from scheduler.visa_monitor import monitor_visas_job
+
+        # Get the bot instance from context
+        bot = context.bot
+
+        # Run monitoring job
+        stats = await monitor_visas_job(bot)
+
+        # Report results
+        message = f"""✅ Monitoring job completed!
+
+📊 Statistics:
+• Visas checked: {stats['visas_checked']}
+• Status updates: {stats['status_updates']}
+• Notifications sent: {stats['notifications_sent']}
+• Errors: {stats['errors']}"""
+
+        if lang == 'ru':
+            message = f"""✅ Проверка завершена!
+
+📊 Статистика:
+• Проверено виз: {stats['visas_checked']}
+• Обновлений статусов: {stats['status_updates']}
+• Уведомлений отправлено: {stats['notifications_sent']}
+• Ошибок: {stats['errors']}"""
+
+        await update.message.reply_text(message)
+
+    except Exception as e:
+        logger.error(f"Error in test notification command: {str(e)}")
+        await update.message.reply_text(
+            f"❌ Error: {str(e)}" if lang == 'en' else f"❌ Ошибка: {str(e)}"
+        )
+
+# ============================================================================
 # EXPORTS
 # ============================================================================
 
 __all__ = [
     # States
-    'LANGUAGE_SELECT', 'MODE_SELECT', 'PASSPORT_UPLOAD', 'PASSPORT_CONFIRM',
-    'COUNTRY_SELECT', 'PHOTO_UPLOAD', 'TICKET_UPLOAD', 'TICKET_CHOICE',
-    'SUBMIT_CONFIRM', 'DATA_DELETE_CONFIRM',
+    'LANGUAGE_SELECT', 'MODE_SELECT', 'PASSPORT_UPLOAD', 'PASSPORT_CONFIRM', 'PASSPORT_EDIT',
+    'COUNTRY_SELECT', 'PHOTO_UPLOAD', 'TICKET_UPLOAD', 'TICKET_CHOICE', 'DUMMY_TICKET_DETAILS',
+    'SUBMIT_CONFIRM', 'PAYMENT_CONFIRM', 'DATA_DELETE_CONFIRM',
+    'EXTENSION_TICKET', 'EXTENSION_CONFIRM',
     'BATCH_COUNT', 'BATCH_PASSPORT_UPLOAD', 'BATCH_REVIEW', 'BATCH_CONFIRM',
+    'DATA_VIEW', 'SETTINGS_MENU', 'HELP_MENU',
 
     # Handlers
     'start', 'language_select', 'mode_select',
     'passport_upload_prompt', 'passport_upload', 'passport_confirm',
     'country_select_prompt', 'country_select',
     'photo_upload_prompt', 'photo_upload',
-    'ticket_upload_prompt', 'ticket_choice', 'ticket_upload',
+    'ticket_upload_prompt', 'ticket_choice', 'dummy_ticket_details', 'ticket_upload',
     'submit_confirm_prompt', 'submit_application',
     'batch_mode_start', 'batch_count_receive', 'batch_passport_upload',
     'batch_review_confirm', 'batch_confirm',
-    'status_command', 'help_command',
+    'status_command', 'help_command', 'test_notification_command',
     'delete_data_command', 'delete_data_confirm',
     'cancel', 'handle_menu_buttons',
 ]

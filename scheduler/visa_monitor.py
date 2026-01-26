@@ -32,6 +32,154 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+# ============================================================================
+# NOTIFICATION TEMPLATES (Bilingual: EN/RU)
+# ============================================================================
+
+NOTIFICATION_TEMPLATES = {
+    'en': {
+        15: {
+            'title': '⚠️ *Visa Expiration Alert* ⚠️',
+            'message': """Your visa for *{country}* is expiring in {days} days!
+
+📅 Expiry Date: {expiry_date}
+⏰ Days Remaining: *{days} days*
+📊 Status: {status}
+
+📌 *What to do:*
+• Start planning your visa extension
+• Or book your return flight
+
+✅ *Quick Actions:*
+• Use /extend to extend your visa (one-click!)
+• Use /status to check all your visas
+• Contact us: /help
+
+Stay informed and plan ahead! 🛡️"""
+        },
+        7: {
+            'title': '⚠️⚠️ *Urgent: Visa Expiring Soon* ⚠️⚠️',
+            'message': """Your visa for *{country}* is expiring in {days} days!
+
+📅 Expiry Date: {expiry_date}
+⏰ Days Remaining: *{days} days*
+📊 Status: {status}
+
+🔄 *Action Required:* Extend your visa or leave the country to avoid overstay penalties.
+
+💰 *Overstay penalties in Indonesia:*
+• $35 per day
+• Risk of deportation
+• Future visa bans
+
+✅ *What you can do:*
+• Use /extend to extend your visa (one-click!)
+• Use /status to check all your visas
+• Contact us: /help
+
+Act now to avoid penalties! 🛡️"""
+        },
+        3: {
+            'title': '🚨 *CRITICAL: Visa Expires in {days} Days* 🚨',
+            'message': """Your visa for *{country}* is expiring VERY SOON!
+
+📅 Expiry Date: {expiry_date}
+⏰ Days Remaining: *{days} days*
+📊 Status: {status}
+
+🔴 *IMMEDIATE ACTION REQUIRED:*
+
+You have only {days} days to:
+1. Extend your visa immediately
+2. OR leave the country before {expiry_date}
+
+💰 *Overstay penalties in Indonesia:*
+• $35 per day
+• Risk of deportation and detention
+• Future visa bans and blacklisting
+• Fines up to $1,000+
+
+✅ *URGENT ACTIONS:*
+• Use /extend NOW to extend your visa
+• Use /status to check visa details
+• Get help: /help
+
+⚠️ DO NOT OVERSTAY! Act immediately! 🚨"""
+        }
+    },
+    'ru': {
+        15: {
+            'title': '⚠️ *Предупреждение о сроке визы* ⚠️',
+            'message': """Срок действия вашей визы в *{country}* истекает через {days} дней!
+
+📅 Дата истечения: {expiry_date}
+⏰ Дней осталось: *{days} дней*
+📊 Статус: {status}
+
+📌 *Что делать:*
+• Начните планировать продление визы
+• Или забронируйте обратный рейс
+
+✅ *Быстрые действия:*
+• Используйте /extend для продления визы (в один клик!)
+• Используйте /status для проверки всех виз
+• Свяжитесь с нами: /help
+
+Будьте в курсе и планируйте заранее! 🛡️"""
+        },
+        7: {
+            'title': '⚠️⚠️ *Срочно: Виза скоро истекает* ⚠️⚠️',
+            'message': """Срок действия вашей визы в *{country}* истекает через {days} дней!
+
+📅 Дата истечения: {expiry_date}
+⏰ Дней осталось: *{days} дней*
+📊 Статус: {status}
+
+🔄 *Требуется действие:* Продлите визу или покиньте страну, чтобы избежать штрафов за превышение срока.
+
+💰 *Штрафы за превышение срока в Индонезии:*
+• $35 в день
+• Риск депортации
+• Запреты на будущие визы
+
+✅ *Что вы можете сделать:*
+• Используйте /extend для продления визы (в один клик!)
+• Используйте /status для проверки всех виз
+• Свяжитесь с нами: /help
+
+Действуйте сейчас, чтобы избежать штрафов! 🛡️"""
+        },
+        3: {
+            'title': '🚨 *КРИТИЧНО: Виза истекает через {days} дня* 🚨',
+            'message': """Срок действия вашей визы в *{country}* истекает ОЧЕНЬ СКОРО!
+
+📅 Дата истечения: {expiry_date}
+⏰ Дней осталось: *{days} дней*
+📊 Статус: {status}
+
+🔴 *НЕМЕДЛЕННЫЕ ДЕЙСТВИЯ ТРЕБУЮТСЯ:*
+
+У вас есть только {days} дня, чтобы:
+1. Немедленно продлить визу
+2. ИЛИ покинуть страну до {expiry_date}
+
+💰 *Штрафы за превышение срока в Индонезии:*
+• $35 в день
+• Риск депортации и задержания
+• Запреты на будущие визы и черный список
+• Штрафы до $1,000+
+
+✅ *СРОЧНЫЕ ДЕЙСТВИЯ:*
+• Используйте /extend СЕЙЧАС для продления визы
+• Используйте /status для проверки деталей визы
+• Получите помощь: /help
+
+⚠️ НЕ ПРЕВЫШАЙТЕ СРОК! Действуйте немедленно! 🚨"""
+        }
+    }
+}
+
+
 class VisaMonitor:
     """
     Visa monitoring service that checks expiry dates and sends notifications.
@@ -233,20 +381,27 @@ class VisaMonitor:
             notification_type: Type of notification
         """
         try:
-            # Create notification message
-            message = self._create_notification_message(visa, days_remaining)
+            # Get user to retrieve language preference
+            user = session.query(User).filter(User.id == visa.user_id).first()
+            if not user:
+                logger.warning(f"User {visa.user_id} not found for visa {visa.id}")
+                return
+
+            # Get user's language preference (default to 'en')
+            user_language = getattr(user, 'language', 'en') or 'en'
+
+            # Create notification message in user's language
+            message = self._create_notification_message(visa, days_remaining, user_language)
 
             # Send via Telegram bot if available
             if self.bot:
                 try:
-                    user = session.query(User).filter(User.id == visa.user_id).first()
-                    if user:
-                        await self.bot.send_message(
-                            chat_id=user.telegram_id,
-                            text=message,
-                            parse_mode='Markdown'
-                        )
-                        logger.info(f"Sent notification to user {user.telegram_id} for visa {visa.id}")
+                    await self.bot.send_message(
+                        chat_id=user.telegram_id,
+                        text=message,
+                        parse_mode='Markdown'
+                    )
+                    logger.info(f"Sent {user_language.upper()} notification to user {user.telegram_id} for visa {visa.id}")
                 except Exception as e:
                     logger.error(f"Failed to send Telegram notification: {str(e)}")
                     # Continue to save notification in database even if sending fails
@@ -267,57 +422,39 @@ class VisaMonitor:
             logger.error(f"Error sending notification for visa {visa.id}: {str(e)}")
             raise
 
-    def _create_notification_message(self, visa: Visa, days_remaining: int) -> str:
+    def _create_notification_message(self, visa: Visa, days_remaining: int, user_language: str = 'en') -> str:
         """
-        Create notification message text.
+        Create notification message text based on user's language preference.
 
         Args:
             visa: Visa object
             days_remaining: Days until expiry
+            user_language: User's preferred language ('en' or 'ru')
 
         Returns:
-            Formatted notification message
+            Formatted notification message in user's language
         """
-        urgency_emoji = {
-            15: "⚠️",
-            7: "⚠️⚠️",
-            3: "🚨"
-        }
+        # Get template for this threshold and language
+        lang = user_language if user_language in ['en', 'ru'] else 'en'
 
-        emoji = urgency_emoji.get(days_remaining, "⚠️")
+        # Find the closest threshold (15, 7, or 3)
+        threshold = min(self.NOTIFICATION_THRESHOLDS, key=lambda x: abs(x - days_remaining))
 
-        message = f"""
-{emoji} *Visa Expiration Alert* {emoji}
+        template = NOTIFICATION_TEMPLATES[lang].get(threshold)
+        if not template:
+            # Fallback to English if template not found
+            template = NOTIFICATION_TEMPLATES['en'][threshold]
 
-Your visa for *{visa.country}* is expiring soon!
+        # Format the message with visa data
+        title = template['title'].format(days=days_remaining)
+        message_body = template['message'].format(
+            country=visa.country,
+            days=days_remaining,
+            expiry_date=visa.expiry_date.strftime('%Y-%m-%d'),
+            status=visa.status.upper()
+        )
 
-📅 Expiry Date: {visa.expiry_date.strftime('%Y-%m-%d')}
-⏰ Days Remaining: *{days_remaining} days*
-📊 Status: {visa.status.upper()}
-
-"""
-
-        if days_remaining <= 7:
-            message += """
-🔄 *Action Required:* Extend your visa or leave the country to avoid overstay penalties.
-
-💰 Overstay penalties in Indonesia:
-• $35 per day
-• Risk of deportation
-• Future visa bans
-
-"""
-
-        message += """
-✅ *What you can do:*
-• Use /extend to extend your visa (one-click!)
-• Use /status to check all your visas
-• Contact us: /help
-
-Stay safe and avoid penalties! 🛡️
-"""
-
-        return message.strip()
+        return f"{title}\n\n{message_body}"
 
 
 async def monitor_visas_job(bot=None):
