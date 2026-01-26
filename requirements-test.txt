@@ -1,0 +1,34 @@
+# Test dependencies for Visa Assistant Bot
+# Install with: pip install -r requirements-test.txt
+
+# Testing framework
+pytest==7.4.3
+pytest-asyncio==0.21.1
+pytest-cov==4.1.0
+pytest-mock==3.12.0
+
+# Code quality
+black==23.12.1
+isort==5.13.2
+flake8==6.1.0
+
+# API testing
+httpx==0.27.0
+fastapi[all]==0.109.0
+
+# Mocking and fixtures
+faker==22.0.0
+freezegun==1.4.0
+
+# Coverage reporting
+coverage[toml]==7.4.0
+codecov==2.1.13
+
+# Load test project dependencies
+-r requirements.txt
+-r db/requirements.txt
+-r services/requirements.txt
+-r telegram_bot/requirements.txt
+-r evisa-api/requirements.txt
+-r scheduler/requirements.txt
+-r utils/requirements.txt
