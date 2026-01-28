@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/bash ralph-once.sh
 
 claude --permission-mode acceptEdits "@PRD.md @progress.txt \
 1. Read the PRD and progress file. \

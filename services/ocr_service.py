@@ -63,7 +63,7 @@ REDIS_TTL_SECONDS = 24 * 3600  # 24 hours
 REDIS_KEY_PREFIX = "ocr:passport:"
 
 # OCR configuration
-OCR_ENGINES = ['easyocr', 'doctr', 'rapidocr']  # Default engines
+OCR_ENGINES = ['tesseract', 'easyocr', 'doctr', 'rapidocr']  # Default engines (tesseract first - it's installed)
 OCR_TIMEOUT_SECONDS = 60  # Timeout for OCR processing
 MAX_WORKERS = 2  # ThreadPoolExecutor workers for OCR
 
@@ -138,7 +138,7 @@ else:
 _redis_client = None
 
 
-async def get_redis_client() -> Optional[redis.Redis]:
+async def get_redis_client() -> Optional[Any]:
     """Get or create Redis client"""
     global _redis_client
 

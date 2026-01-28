@@ -139,6 +139,21 @@ def create_passport_data(
         )
 
 
+def create_or_update_passport(user_id: int, **passport_data) -> PassportData:
+    """
+    Create new passport data or update existing.
+
+    Args:
+        user_id: Telegram user ID
+        **passport_data: Passport data fields
+
+    Returns:
+        Created or updated PassportData instance
+    """
+    with get_db_session() as session:
+        return operations.create_or_update_passport(session, user_id, **passport_data)
+
+
 # ==================== VISA OPERATIONS ====================
 
 def get_user_visas(telegram_id: int) -> List[Visa]:
@@ -195,6 +210,21 @@ def update_visa_status(
             issue_date=issue_date,
             expiry_date=expiry_date
         )
+
+
+def update_visa(visa_id: int, update_data: dict) -> Optional[Visa]:
+    """
+    Universal visa update function.
+
+    Args:
+        visa_id: Visa ID
+        update_data: Dictionary of fields to update
+
+    Returns:
+        Updated Visa instance or None
+    """
+    with get_db_session() as session:
+        return operations.update_visa(session, visa_id, update_data)
 
 
 # ==================== VISA DOCUMENT OPERATIONS ====================

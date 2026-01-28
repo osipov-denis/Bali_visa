@@ -131,12 +131,45 @@ cp .env.example .env
 
 ---
 
+### 6. [Development Process Improvement](06_DEVELOPMENT_PROCESS_IMPROVEMENT.md) 🚀 ⭐ NEW
+**Комплексный план улучшения процесса разработки на основе ретроспективы и исследований 2025**
+
+**Содержание:**
+- Детальная ретроспектива проекта (что работало, что нет)
+- Анализ неэффективных практик
+- Улучшенный ralph-next.sh скрипт (TDD workflow)
+- research.sh для автоматического поиска лучших практик
+- 4-х фазный план улучшения (production → optimization)
+- Metrics tracking & observability setup
+- Integration с Exa MCP для AI-assisted research
+
+**Для кого:** Все разработчики, особенно те кто использует Claude Code/AI
+
+**Время чтения:** 45 минут
+
+**Ключевые инсайты:**
+- **TDD + AI = 40-90% fewer defects** (подтверждено исследованиями 2025)
+- **Plan 20%, Build 60%, Test 20%** - оптимальное соотношение
+- Улучшенный workflow с quality gates
+- Incremental commits (max 200 строк)
+- Metrics-driven development
+
+**Включает:**
+- Полный ralph-next.sh (400+ строк)
+- research.sh для Exa MCP
+- Quality gates configuration
+- Prometheus + Grafana setup
+- Feature flags implementation
+
+---
+
 ## 🎯 Quick Navigation
 
 **Я хочу...**
 
 - **...запустить проект** → [Quick Start Guide](02_QUICK_START_GUIDE.md)
-- **...улучшить процесс разработки** → [Development Analysis](01_DEVELOPMENT_ANALYSIS.md)
+- **...улучшить процесс разработки** → [Development Analysis](01_DEVELOPMENT_ANALYSIS.md) | [Process Improvement](06_DEVELOPMENT_PROCESS_IMPROVEMENT.md) ⭐
+- **...использовать TDD с ИИ** → [Process Improvement](06_DEVELOPMENT_PROCESS_IMPROVEMENT.md) (ralph-next.sh)
 - **...понять рынок** → [Market Research](03_MARKET_RESEARCH.md)
 - **...настроить документацию** → [Documentation Strategy](04_DOCUMENTATION_STRATEGY.md)
 - **...сэкономить на ИИ** → [Token Optimization](05_TOKEN_OPTIMIZATION.md)
@@ -146,11 +179,11 @@ cp .env.example .env
 ## 📊 Статистика Документации
 
 **Общее количество:**
-- Документов: 5
-- Страниц: ~80 (A4 эквивалент)
-- Слов: ~25,000
-- Время создания: 2 часа (с помощью Claude)
-- Стоимость: ~$0.50 в токенах
+- Документов: 6 (+1 новый)
+- Страниц: ~120 (A4 эквивалент)
+- Слов: ~40,000
+- Время создания: 3 часа (с помощью Claude)
+- Стоимость: ~$0.75 в токенах
 
 **Покрытие:**
 - ✅ Технические аспекты (100%)
@@ -241,6 +274,43 @@ git commit -m "docs: update market research with Q1 data"
 
 ---
 
-**Last Updated:** 2026-01-26
-**Version:** 1.0
+**Last Updated:** 2026-01-27
+**Version:** 2.0 (MVP + Process Improvement)
 **Contributors:** Claude Code, [Your Name]
+
+---
+
+## 🆕 What's New (2026-01-27)
+
+### Добавлен документ 06: Development Process Improvement
+
+**Основано на:**
+- ✅ Детальном анализе проекта Bali Visa Assistant Bot
+- ✅ Исследованиях лучших практик 2025 (через Exa MCP)
+- ✅ Ретроспективе что работало/не работало
+
+**Ключевые улучшения:**
+1. **ralph-next.sh** - TDD workflow с quality gates
+2. **research.sh** - Автоматический поиск лучших практик
+3. **Metrics tracking** - Измеримые метрики развития
+4. **4-х фазный план** - Production → Scaling → Optimization
+
+**Результат:**
+- 📉 40-90% fewer defects (TDD + AI)
+- 📈 Consistent quality (quality gates)
+- 📊 Measurable improvement (metrics-driven)
+
+**Быстрый старт:**
+```bash
+# 1. Провести research
+./research.sh
+
+# 2. Использовать улучшенный workflow
+chmod +x ralph-next.sh
+./ralph-next.sh
+
+# 3. Читать metrics
+cat .metrics/development_metrics.json
+```
+
+Подробнее: [Development Process Improvement](06_DEVELOPMENT_PROCESS_IMPROVEMENT.md)

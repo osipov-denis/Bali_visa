@@ -7,7 +7,7 @@ import asyncio
 from datetime import datetime
 
 from .base_parser import BaseParser
-from ..services.captcha_solver import CaptchaSolver
+from services.captcha_solver import CaptchaSolver
 
 
 class EVISAParser(BaseParser):

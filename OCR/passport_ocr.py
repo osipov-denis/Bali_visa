@@ -543,13 +543,13 @@ def run_rapidocr(image_path: str) -> PassportData:
     """Run RapidOCR engine (ONNX, very fast and lightweight)"""
     start = time.time()
     data = PassportData(engine='rapidocr')
-    
+
     try:
         from rapidocr_onnxruntime import RapidOCR
-        
+
         ocr = RapidOCR()
         result, _ = ocr(image_path)
-        
+
         if result:
             text = '\n'.join([line[1] for line in result])
             data = parse_passport_data(text)
@@ -559,7 +559,36 @@ def run_rapidocr(image_path: str) -> PassportData:
         logger.warning("RapidOCR not installed. Install with: pip install rapidocr-onnxruntime")
     except Exception as e:
         logger.error(f"RapidOCR error: {e}")
-    
+
+    data.processing_time = time.time() - start
+    return data
+
+
+def run_tesseract(image_path: str) -> PassportData:
+    """Run Tesseract OCR engine (installed by default)"""
+    start = time.time()
+    data = PassportData(engine='tesseract')
+
+    try:
+        import pytesseract
+        from PIL import Image
+
+        # Open image
+        image = Image.open(image_path)
+
+        # Get OCR text
+        text = pytesseract.image_to_string(image)
+
+        if text and text.strip():
+            data = parse_passport_data(text)
+            data.engine = 'tesseract'
+            data.raw_text = text
+            data.confidence = 0.6  # Tesseract baseline confidence
+    except ImportError:
+        logger.warning("Tesseract pytesseract not installed")
+    except Exception as e:
+        logger.error(f"Tesseract error: {e}")
+
     data.processing_time = time.time() - start
     return data
 
@@ -781,7 +810,7 @@ def extract_passport_data(
     logger.info(f"Processing: {file_path}")
     
     if engines is None:
-        engines = ['easyocr', 'doctr', 'rapidocr']
+        engines = ['tesseract', 'easyocr', 'doctr', 'rapidocr']
     
     # Prepare image
     if preprocess:

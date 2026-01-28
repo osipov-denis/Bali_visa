@@ -6,7 +6,7 @@ import logging
 from pathlib import Path
 from datetime import datetime
 
-from config import UPLOADS_DIR
+from telegram_bot.config import UPLOADS_DIR
 
 logger = logging.getLogger(__name__)
 

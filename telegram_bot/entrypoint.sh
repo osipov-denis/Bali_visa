@@ -13,10 +13,13 @@ done
 echo "PostgreSQL is up - running migrations"
 
 # Run database migrations
-cd /app/db
+cd /app/db/migrations
 alembic upgrade head
 
 echo "Migrations complete - starting bot"
+
+# Return to app directory
+cd /app
 
 # Execute the main command
 exec "$@"

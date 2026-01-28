@@ -13,9 +13,9 @@ from .schemas import (
     VisaApplicationResponse,
     HealthCheckResponse
 )
-from ..parsers.evisa_parser import EVISAParser
-from ..services.captcha_solver import CaptchaSolver
-from ..services.email_service import TempEmailService
+from parsers.evisa_parser import EVISAParser
+from services.captcha_solver import CaptchaSolver
+from services.email_service import TempEmailService
 
 logger = logging.getLogger(__name__)
 
@@ -188,19 +188,79 @@ async def readiness_check():
     """
     Readiness check for Kubernetes/Docker
 
+    Checks if all critical dependencies are healthy:
+    - Playwright (browser automation)
+    - Database (PostgreSQL)
+    - Redis (caching)
+
     Returns:
         200 if service is ready to accept requests
         503 if service is not ready
     """
-    try:
-        # Check if critical dependencies are available
-        from playwright.async_api import async_playwright
+    checks = {}
 
-        # Simple readiness check
-        return JSONResponse(
-            status_code=200,
-            content={"status": "ready"}
-        )
+    try:
+        # 1. Check Playwright
+        from playwright.async_api import async_playwright
+        checks["playwright"] = {"status": "healthy"}
+
+        # 2. Check Database (PostgreSQL)
+        try:
+            import os
+            import asyncpg
+
+            db_url = os.getenv(
+                "DATABASE_URL",
+                "postgresql://visabot:0-97wD90-X1dXYSAQkIRcA@postgres:5432/visabot"
+            )
+
+            # Try to connect and execute simple query
+            conn = await asyncpg.connect(db_url, timeout=2.0)
+            await conn.fetchval("SELECT 1")
+            await conn.close()
+
+            checks["database"] = {"status": "healthy"}
+        except Exception as e:
+            logger.error(f"Database check failed: {e}")
+            checks["database"] = {"status": "unhealthy", "error": str(e)}
+
+        # 3. Check Redis
+        try:
+            import os
+            import redis.asyncio as redis
+
+            redis_url = os.getenv("REDIS_URL", "redis://@redis:6379/0")
+
+            # Try to connect and ping
+            client = await redis.from_url(redis_url, decode_responses=True)
+            await client.ping()
+            await client.close()
+
+            checks["redis"] = {"status": "healthy"}
+        except Exception as e:
+            logger.error(f"Redis check failed: {e}")
+            checks["redis"] = {"status": "unhealthy", "error": str(e)}
+
+        # Determine overall status
+        all_healthy = all(check["status"] == "healthy" for check in checks.values())
+
+        if all_healthy:
+            return JSONResponse(
+                status_code=200,
+                content={
+                    "status": "ready",
+                    "checks": checks
+                }
+            )
+        else:
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "status": "not_ready",
+                    "checks": checks
+                }
+            )
+
     except Exception as e:
         logger.error(f"Readiness check failed: {e}")
         return JSONResponse(

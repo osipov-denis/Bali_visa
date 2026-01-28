@@ -32,9 +32,9 @@ from telegram import Update, ReplyKeyboardMarkup, ReplyKeyboardRemove, KeyboardB
 from telegram.ext import ContextTypes, ConversationHandler
 
 # Database operations
-from database import (
+from telegram_bot.database import (
     get_user, create_or_update_user, delete_user,
-    get_passport_data, create_or_update_passport,
+    get_passport_data, create_or_update_passport, create_passport_data,
     get_user_visas, create_visa, update_visa,
     get_visa_extensions, create_visa_extension,
     create_group_application, add_group_participant,
@@ -48,11 +48,41 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "services"))
 from ocr_service import scan_passport_async
 from dummy_ticket_service import create_dummy_ticket, TicketProvider
 
-from evisa_client import submit_visa
-from storage import save_file, delete_user_files
-from config import PHOTO_REQUIREMENTS
+from telegram_bot.evisa_client import submit_visa
+from telegram_bot.storage import save_file, delete_user_files
+from telegram_bot.config import PHOTO_REQUIREMENTS
 
 logger = logging.getLogger(__name__)
+
+# ============================================================================
+# CONSTANTS
+# ============================================================================
+
+# File validation
+MAX_FILE_SIZE_MB = 10
+MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024
+ALLOWED_PHOTO_EXTENSIONS = ['jpg', 'jpeg', 'png', 'pdf']
+
+# OCR confidence thresholds
+OCR_CONFIDENCE_EXCELLENT = 90
+OCR_CONFIDENCE_GOOD = 70
+
+# Batch application limits
+BATCH_MIN_PARTICIPANTS = 2
+BATCH_MAX_PARTICIPANTS = 10
+
+# Country codes and mappings
+COUNTRY_FLAGS = {
+    'ID': ('🇮🇩', 'Indonesia'),
+    'IN': ('🇮🇳', 'India'),
+    'TH': ('🇹🇭', 'Thailand'),
+    'VN': ('🇻🇳', 'Vietnam'),
+    'EG': ('🇪🇬', 'Egypt'),
+}
+
+# Visa status indicators
+VISA_DAYS_SAFE = 15
+VISA_DAYS_WARNING = 7
 
 # ============================================================================
 # CONVERSATION STATES
@@ -84,22 +114,21 @@ logger = logging.getLogger(__name__)
     EXTENSION_TICKET,
     EXTENSION_CONFIRM,
 
+    # Data management
+    DATA_DELETE_CONFIRM,
+
     # Batch mode
     BATCH_COUNT,
     BATCH_PASSPORT_UPLOAD,
     BATCH_REVIEW,
     BATCH_CONFIRM,
 
-    # Data management
-    DATA_VIEW,
-    DATA_DELETE_CONFIRM,
-
     # Settings
     SETTINGS_MENU,
 
     # Support
     HELP_MENU,
-) = range(24)
+) = range(21)
 
 # ============================================================================
 # TRANSLATIONS (i18n)
@@ -153,7 +182,8 @@ Recognition accuracy: {confidence}% {status}""",
 
 Your nationality: {nationality} (from passport)
 
-Popular destinations:""",
+Popular destinations:
+🇮🇩 Indonesia - $35""",
         'photo_upload_prompt': """📸 Visa Photo
 
 Requirements for {country}:
@@ -283,7 +313,8 @@ You can restart anytime: /start""",
 
 Ваше гражданство: {nationality} (из паспорта)
 
-Популярные направления:""",
+Популярные направления:
+🇮🇩 Индонезия - $35""",
         'photo_upload_prompt': """📸 Фото для визы
 
 Требования для {country}:
@@ -369,11 +400,146 @@ You can restart anytime: /start""",
 }
 
 def get_text(lang: str, key: str, **kwargs) -> str:
-    """Get translated text by key"""
+    """Get translated text by key
+
+    Args:
+        lang: Language code ('en' or 'ru')
+        key: Translation key
+        **kwargs: Format arguments for the text
+
+    Returns:
+        Translated and formatted text
+    """
     text = TRANSLATIONS.get(lang, TRANSLATIONS['en']).get(key, key)
     if kwargs:
         return text.format(**kwargs)
     return text
+
+# ============================================================================
+# HELPER FUNCTIONS
+# ============================================================================
+
+def get_user_language(context: ContextTypes.DEFAULT_TYPE, user_id: int) -> str:
+    """Get user's preferred language from database or context
+
+    Args:
+        context: Bot context
+        user_id: Telegram user ID
+
+    Returns:
+        Language code ('en' or 'ru')
+    """
+    # Try context first
+    if 'language' in context.user_data:
+        return context.user_data['language']
+
+    # Fallback to database
+    db_user = get_user(user_id)
+    return db_user.language if db_user else 'en'
+
+
+def is_english_text(text: str) -> bool:
+    """Check if text contains English keywords
+
+    Args:
+        text: Text to check
+
+    Returns:
+        True if text appears to be in English
+    """
+    english_keywords = ['Yes', 'No', 'Confirm', 'Cancel', 'Edit', 'Skip', 'Back',
+                       'Help', 'Settings', 'Delete', 'Change', 'upload']
+    return any(keyword in text for keyword in english_keywords)
+
+
+def get_ocr_status_indicator(confidence: int) -> str:
+    """Get status emoji based on OCR confidence score
+
+    Args:
+        confidence: Confidence score (0-100)
+
+    Returns:
+        Status emoji (✅, ⚠️, or ❌)
+    """
+    if confidence >= OCR_CONFIDENCE_EXCELLENT:
+        return "✅"
+    elif confidence >= OCR_CONFIDENCE_GOOD:
+        return "⚠️"
+    else:
+        return "❌"
+
+
+def get_visa_status_indicator(days_remaining: int) -> str:
+    """Get status emoji for visa based on days remaining
+
+    Args:
+        days_remaining: Number of days until visa expires
+
+    Returns:
+        Status emoji (✅, ⚠️, or 🔴)
+    """
+    if days_remaining > VISA_DAYS_SAFE:
+        return "✅"
+    elif days_remaining > VISA_DAYS_WARNING:
+        return "⚠️"
+    else:
+        return "🔴"
+
+
+async def validate_and_download_file(
+    update: Update,
+    lang: str,
+    max_size_bytes: int = MAX_FILE_SIZE_BYTES
+) -> tuple[Optional[bytes], Optional[str], Optional[str]]:
+    """Validate and download a file from Telegram message
+
+    Args:
+        update: Telegram update object
+        lang: User language code
+        max_size_bytes: Maximum allowed file size in bytes
+
+    Returns:
+        Tuple of (file_bytes, file_id, extension) or (None, None, None) if invalid
+    """
+    if not update.message:
+        return None, None, None
+
+    # Handle photo
+    if update.message.photo:
+        file = await update.message.photo[-1].get_file()
+        file_id = update.message.photo[-1].file_id
+        file_bytes = await file.download_as_bytearray()
+        return bytes(file_bytes), file_id, "jpg"
+
+    # Handle document
+    elif update.message.document:
+        # Validate file size
+        if update.message.document.file_size > max_size_bytes:
+            return None, None, None
+
+        file = await update.message.document.get_file()
+        file_id = update.message.document.file_id
+        file_name = update.message.document.file_name
+        file_bytes = await file.download_as_bytearray()
+
+        # Extract extension
+        extension = file_name.split(".")[-1].lower() if "." in file_name else "pdf"
+        return bytes(file_bytes), file_id, extension
+
+    else:
+        return None, None, None
+
+
+def get_country_info(country_code: str) -> tuple[str, str]:
+    """Get country flag and name from country code
+
+    Args:
+        country_code: ISO country code (e.g., 'ID', 'IN')
+
+    Returns:
+        Tuple of (flag_emoji, country_name)
+    """
+    return COUNTRY_FLAGS.get(country_code, ('🌍', country_code))
 
 # ============================================================================
 # KEYBOARD BUILDERS
@@ -481,16 +647,23 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     - Create user record in PostgreSQL
     - Check for existing visas
     - Response time: ≤ 2 seconds
+
+    Args:
+        update: Telegram update object
+        context: Bot context
+
+    Returns:
+        Next conversation state
     """
     user = update.effective_user
     logger.info(f"User {user.id} started the bot")
 
     # Get or create user
-    db_user = await get_user(user.id)
+    db_user = get_user(user.id)
 
     if not db_user:
         # New user - create record
-        await create_or_update_user(
+        create_or_update_user(
             telegram_id=user.id,
             username=user.username
         )
@@ -502,18 +675,21 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return LANGUAGE_SELECT
     else:
-        # Returning user
-        lang = db_user.get('language', 'en')
+        # Returning user - stay in conversation to handle menu interactions
+        lang = db_user.language if db_user else 'en'
+
+        # Store language in context for later use
+        context.user_data['language'] = lang
 
         # Get active visas
-        visas = await get_user_visas(user.id, status='active')
+        visas = get_user_visas(user.id)
 
         if visas:
             visa_list = []
             for visa in visas:
-                days_left = visa.get('days_remaining', 0)
-                country_flag = "🇮🇩" if visa.get('country') == 'indonesia' else "🌍"
-                visa_list.append(f"• {country_flag} {visa.get('country', 'Unknown').title()}: {days_left} days left ✅")
+                days_left = visa.days_remaining or 0
+                flag, country_name = get_country_info(visa.country_code)
+                visa_list.append(f"• {flag} {country_name}: {days_left} days left ✅")
             visas_text = "\n".join(visa_list)
         else:
             visas_text = "• No active visas"
@@ -523,7 +699,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             parse_mode="Markdown",
             reply_markup=get_main_menu_keyboard(lang, bool(visas))
         )
-        return ConversationHandler.END
+        # Return to a special state that allows menu interactions but not photo uploads yet
+        # This keeps conversation alive so button presses work
+        return HELP_MENU  # Use HELP_MENU as a "main menu" state
 
 # ============================================================================
 # US-027: Language Selection
@@ -555,7 +733,7 @@ async def language_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return LANGUAGE_SELECT
 
     # Save language preference
-    await create_or_update_user(telegram_id=user_id, language=lang)
+    create_or_update_user(telegram_id=user_id, language=lang)
     context.user_data['language'] = lang
 
     # Confirm and proceed to mode selection
@@ -586,11 +764,12 @@ async def mode_select(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
     lang = context.user_data.get('language', 'en')
 
-    if "One person" in text or "Один человек" in text:
+    # Fixed: Match actual button text including emoji
+    if "One person" in text or "Один человек" in text or "👤" in text:
         context.user_data['mode'] = 'individual'
         return await passport_upload_prompt(update, context)
 
-    elif "Family" in text or "Group" in text or "Семья" in text or "Группа" in text:
+    elif "Family" in text or "Group" in text or "Семья" in text or "Группа" in text or "👨‍👩‍👧‍👦" in text:
         context.user_data['mode'] = 'group'
         return await batch_mode_start(update, context)
 
@@ -631,8 +810,15 @@ async def passport_upload(update: Update, context: ContextTypes.DEFAULT_TYPE):
     - Async OCR via services/ocr_service.py
     - Redis caching for repeat uploads
     - Prometheus metrics
+
+    Args:
+        update: Telegram update object
+        context: Bot context
+
+    Returns:
+        Next conversation state
     """
-    lang = context.user_data.get('language', 'en')
+    lang = get_user_language(context, update.effective_user.id)
     user_id = update.effective_user.id
 
     # Check for cancel
@@ -643,25 +829,19 @@ async def passport_upload(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return ConversationHandler.END
 
-    # Validate file
-    if update.message.photo:
-        file = await update.message.photo[-1].get_file()
-        file_id = update.message.photo[-1].file_id
-        extension = "jpg"
-    elif update.message.document:
-        file = await update.message.document.get_file()
-        file_id = update.message.document.file_id
-        file_name = update.message.document.file_name
-        extension = file_name.split(".")[-1].lower() if "." in file_name else "pdf"
+    # Check document file size BEFORE downloading
+    if update.message.document and update.message.document.file_size > MAX_FILE_SIZE_BYTES:
+        await update.message.reply_text(
+            f"❌ File too large. Max size: {MAX_FILE_SIZE_MB}MB" if lang == 'en'
+            else f"❌ Файл слишком большой. Макс размер: {MAX_FILE_SIZE_MB}МБ",
+            reply_markup=get_cancel_keyboard(lang)
+        )
+        return PASSPORT_UPLOAD
 
-        # Validate size (10MB limit)
-        if update.message.document.file_size > 10 * 1024 * 1024:
-            await update.message.reply_text(
-                "❌ File too large. Max size: 10MB" if lang == 'en' else "❌ Файл слишком большой. Макс размер: 10МБ",
-                reply_markup=get_cancel_keyboard(lang)
-            )
-            return PASSPORT_UPLOAD
-    else:
+    # Validate and download file
+    file_bytes, file_id, extension = await validate_and_download_file(update, lang)
+
+    if not file_bytes:
         await update.message.reply_text(
             "❌ Please send a photo or PDF file" if lang == 'en' else "❌ Пожалуйста, отправьте фото или PDF файл",
             reply_markup=get_cancel_keyboard(lang)
@@ -669,10 +849,9 @@ async def passport_upload(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return PASSPORT_UPLOAD
 
     # Download and save file
-    file_bytes = await file.download_as_bytearray()
     filepath = await save_file(
         telegram_id=user_id,
-        file_bytes=bytes(file_bytes),
+        file_bytes=file_bytes,
         file_type="passport",
         extension=extension
     )
@@ -693,13 +872,8 @@ async def passport_upload(update: Update, context: ContextTypes.DEFAULT_TYPE):
         passport_data = result.get('final', {})
         confidence = int(passport_data.get('confidence', 0) * 100)
 
-        # Determine status indicator
-        if confidence >= 90:
-            status = "✅"
-        elif confidence >= 70:
-            status = "⚠️"
-        else:
-            status = "❌"
+        # Get status indicator
+        status = get_ocr_status_indicator(confidence)
 
         # Store in context for confirmation step
         context.user_data['passport_data'] = {
@@ -769,7 +943,7 @@ async def passport_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # Save passport data to database
         passport_data = context.user_data.get('passport_data', {})
 
-        await create_or_update_passport(
+        create_or_update_passport(
             user_id=user_id,
             full_name=passport_data.get('full_name'),
             passport_number=passport_data.get('passport_number'),
@@ -897,8 +1071,15 @@ async def photo_upload(update: Update, context: ContextTypes.DEFAULT_TYPE):
     Technical:
     - Basic validation (file type, size)
     - Advanced validation (face detection) is optional for MVP
+
+    Args:
+        update: Telegram update object
+        context: Bot context
+
+    Returns:
+        Next conversation state
     """
-    lang = context.user_data.get('language', 'en')
+    lang = get_user_language(context, update.effective_user.id)
     user_id = update.effective_user.id
 
     # Check for skip/cancel
@@ -995,8 +1176,15 @@ async def dummy_ticket_details(update: Update, context: ContextTypes.DEFAULT_TYP
     US-028: Dummy Ticket Service
 
     Handle departure date input and create dummy ticket booking.
+
+    Args:
+        update: Telegram update object
+        context: Bot context
+
+    Returns:
+        Next conversation state
     """
-    lang = context.user_data.get('language', 'en')
+    lang = get_user_language(context, update.effective_user.id)
     user_id = update.effective_user.id
     departure_date_input = update.message.text.strip()
 
@@ -1167,8 +1355,15 @@ async def ticket_upload(update: Update, context: ContextTypes.DEFAULT_TYPE):
     - Accept PDF, JPG, PNG
     - Basic validation (file readable, contains date patterns)
     - Save and proceed to submission
+
+    Args:
+        update: Telegram update object
+        context: Bot context
+
+    Returns:
+        Next conversation state
     """
-    lang = context.user_data.get('language', 'en')
+    lang = get_user_language(context, update.effective_user.id)
     user_id = update.effective_user.id
 
     # Check for cancel
@@ -1179,28 +1374,20 @@ async def ticket_upload(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return ConversationHandler.END
 
-    # Validate file
-    if update.message.photo:
-        file = await update.message.photo[-1].get_file()
-        file_id = update.message.photo[-1].file_id
-        extension = "jpg"
-    elif update.message.document:
-        file = await update.message.document.get_file()
-        file_id = update.message.document.file_id
-        file_name = update.message.document.file_name
-        extension = file_name.split(".")[-1].lower() if "." in file_name else "pdf"
-    else:
+    # Validate and download file
+    file_bytes, file_id, extension = await validate_and_download_file(update, lang)
+
+    if not file_bytes:
         await update.message.reply_text(
             "❌ Please send a photo or PDF file" if lang == 'en' else "❌ Пожалуйста, отправьте фото или PDF файл",
             reply_markup=get_cancel_keyboard(lang)
         )
         return TICKET_UPLOAD
 
-    # Download and save
-    file_bytes = await file.download_as_bytearray()
+    # Save file
     filepath = await save_file(
         telegram_id=user_id,
-        file_bytes=bytes(file_bytes),
+        file_bytes=file_bytes,
         file_type="ticket",
         extension=extension
     )
@@ -1263,9 +1450,16 @@ async def submit_application(update: Update, context: ContextTypes.DEFAULT_TYPE)
     - Playwright automation runs on separate service
     - Processing time: 2-5 minutes (P95)
     - Retry logic: up to 2 attempts
+
+    Args:
+        update: Telegram update object
+        context: Bot context
+
+    Returns:
+        Next conversation state
     """
     text = update.message.text
-    lang = context.user_data.get('language', 'en')
+    lang = get_user_language(context, update.effective_user.id)
     user_id = update.effective_user.id
 
     if "Yes" not in text and "Да" not in text:
@@ -1318,7 +1512,7 @@ async def submit_application(update: Update, context: ContextTypes.DEFAULT_TYPE)
         )
 
         # Save visa to database
-        await create_visa(
+        create_visa(
             user_id=user_id,
             country=context.user_data.get('country'),
             visa_type=context.user_data.get('visa_type'),
@@ -1402,19 +1596,26 @@ async def batch_count_receive(update: Update, context: ContextTypes.DEFAULT_TYPE
     - Validate count (2-10)
     - Create group application in database
     - Start collecting passports for each participant
+
+    Args:
+        update: Telegram update object
+        context: Bot context
+
+    Returns:
+        Next conversation state
     """
     user_id = update.effective_user.id
-    lang = context.user_data.get('language', 'en')
+    lang = get_user_language(context, user_id)
     text = update.message.text
 
     try:
         count = int(text)
-        if count < 2 or count > 10:
-            raise ValueError("Count must be 2-10")
+        if count < BATCH_MIN_PARTICIPANTS or count > BATCH_MAX_PARTICIPANTS:
+            raise ValueError(f"Count must be between {BATCH_MIN_PARTICIPANTS} and {BATCH_MAX_PARTICIPANTS}")
     except (ValueError, TypeError):
         await update.message.reply_text(
-            "❌ Please enter a valid number between 2 and 10:" if lang == 'en'
-            else "❌ Пожалуйста, введите число от 2 до 10:",
+            f"❌ Please enter a valid number between {BATCH_MIN_PARTICIPANTS} and {BATCH_MAX_PARTICIPANTS}:" if lang == 'en'
+            else f"❌ Пожалуйста, введите число от {BATCH_MIN_PARTICIPANTS} до {BATCH_MAX_PARTICIPANTS}:",
             reply_markup=get_cancel_keyboard(lang)
         )
         return BATCH_COUNT
@@ -1440,7 +1641,7 @@ Requirements:
 • Photo page with picture
 • Good lighting, no glare
 • MRZ zone visible (bottom lines)
-• Formats: JPG, PNG, PDF (max 10MB)""" if lang == 'en'
+• Formats: JPG, PNG, PDF (max {MAX_FILE_SIZE_MB}MB)""" if lang == 'en'
         else f"""✅ Групповая заявка на {count} человек создана!
 
 📸 Загрузите паспорт участника 1/{count}
@@ -1449,7 +1650,7 @@ Requirements:
 • Страница с фото
 • Хорошее освещение
 • Видна зона MRZ (нижние строки)
-• Форматы: JPG, PNG, PDF (макс 10МБ)""",
+• Форматы: JPG, PNG, PDF (макс {MAX_FILE_SIZE_MB}МБ)""",
         reply_markup=get_cancel_keyboard(lang)
     )
 
@@ -1466,22 +1667,29 @@ async def batch_passport_upload(update: Update, context: ContextTypes.DEFAULT_TY
     - Show recognized data
     - Allow confirm/edit/re-upload
     - Move to next participant
+
+    Args:
+        update: Telegram update object
+        context: Bot context
+
+    Returns:
+        Next conversation state
     """
     user_id = update.effective_user.id
-    lang = context.user_data.get('language', 'en')
+    lang = get_user_language(context, user_id)
 
     current_index = context.user_data.get('batch_current_index', 1)
-    total_count = context.user_data.get('batch_total_count', 2)
+    total_count = context.user_data.get('batch_total_count', BATCH_MIN_PARTICIPANTS)
 
     # Handle photo/document upload
     if update.message.photo:
         file_id = update.message.photo[-1].file_id
         file = await update.message.photo[-1].get_file()
     elif update.message.document:
-        if update.message.document.file_size > 10 * 1024 * 1024:
+        if update.message.document.file_size > MAX_FILE_SIZE_BYTES:
             await update.message.reply_text(
-                "❌ File too large! Maximum 10MB." if lang == 'en'
-                else "❌ Файл слишком большой! Максимум 10МБ."
+                f"❌ File too large! Maximum {MAX_FILE_SIZE_MB}MB." if lang == 'en'
+                else f"❌ Файл слишком большой! Максимум {MAX_FILE_SIZE_MB}МБ."
             )
             return BATCH_PASSPORT_UPLOAD
         file_id = update.message.document.file_id
@@ -1532,8 +1740,8 @@ async def batch_passport_upload(update: Update, context: ContextTypes.DEFAULT_TY
         context.user_data['batch_current_participant'] = participant_data
 
         # Show OCR results
-        confidence = ocr_result.get('confidence', 0) * 100
-        status_emoji = "✅" if confidence >= 90 else ("⚠️" if confidence >= 75 else "❌")
+        confidence = int(ocr_result.get('confidence', 0) * 100)
+        status_emoji = get_ocr_status_indicator(confidence)
 
         await update.message.reply_text(
             get_text(lang, 'ocr_success').format(
@@ -1747,12 +1955,16 @@ async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     - For each: country, type, issue date, expiry, days remaining
     - Visual indicator: green (>15 days), yellow (7-15), red (<7)
     - Sorted by expiry date (soonest first)
+
+    Args:
+        update: Telegram update object
+        context: Bot context
     """
     user_id = update.effective_user.id
-    lang = (await get_user(user_id) or {}).get('language', 'en')
+    lang = get_user_language(context, user_id)
 
     # Get all visas
-    visas = await get_user_visas(user_id)
+    visas = get_user_visas(user_id)
 
     if not visas:
         await update.message.reply_text(
@@ -1764,27 +1976,23 @@ async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     status_text = "📋 My Visas\n\n" if lang == 'en' else "📋 Мои визы\n\n"
 
-    for visa in sorted(visas, key=lambda v: v.get('days_remaining', 999)):
-        country = visa.get('country', 'Unknown').title()
-        visa_type = visa.get('visa_type', '')
-        status = visa.get('status', 'unknown')
-        days_left = visa.get('days_remaining', 0)
+    for visa in sorted(visas, key=lambda v: v.days_remaining or 999):
+        flag, country_name = get_country_info(visa.country_code)
+        visa_type = visa.visa_type or ''
+        status = visa.status or 'unknown'
+        days_left = visa.days_remaining or 0
 
-        # Status indicator
-        if days_left > 15:
-            indicator = "✅"
-        elif days_left > 7:
-            indicator = "⚠️"
-        else:
-            indicator = "🔴"
+        # Get status indicator
+        indicator = get_visa_status_indicator(days_left)
 
-        status_text += f"{indicator} 🇮🇩 {country}: {days_left} days left\n"
+        status_text += f"{indicator} {flag} {country_name}: {days_left} days left\n"
         status_text += f"   Status: {status.title()}\n"
         status_text += f"   Type: {visa_type}\n\n"
 
+    has_active_visa = any(v.status == 'active' for v in visas)
     await update.message.reply_text(
         status_text,
-        reply_markup=get_main_menu_keyboard(lang, bool([v for v in visas if v.get('status') == 'active']))
+        reply_markup=get_main_menu_keyboard(lang, has_active_visa)
     )
 
 
@@ -1801,9 +2009,13 @@ async def notifications_command(update: Update, context: ContextTypes.DEFAULT_TY
     - Display notification type, date, and message preview
     - Option to view full notification
     - Mark notifications as read
+
+    Args:
+        update: Telegram update object
+        context: Bot context
     """
     user_id = update.effective_user.id
-    lang = (await get_user(user_id) or {}).get('language', 'en')
+    lang = get_user_language(context, user_id)
 
     # Get user notifications (unacknowledged first, then recent)
     notifications = get_user_notifications(user_id)
@@ -1872,9 +2084,16 @@ async def delete_data_command(update: Update, context: ContextTypes.DEFAULT_TYPE
     - Delete all user data from database
     - Delete all uploaded files
     - Irreversible action
+
+    Args:
+        update: Telegram update object
+        context: Bot context
+
+    Returns:
+        Next conversation state
     """
     user_id = update.effective_user.id
-    lang = (await get_user(user_id) or {}).get('language', 'en')
+    lang = get_user_language(context, user_id)
 
     await update.message.reply_text(
         get_text(lang, 'delete_confirm'),
@@ -1888,7 +2107,8 @@ async def delete_data_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE
     """Confirm and execute data deletion"""
     text = update.message.text
     user_id = update.effective_user.id
-    lang = (await get_user(user_id) or {}).get('language', 'en')
+    db_user = get_user(user_id)
+    lang = db_user.language if db_user else 'en'
 
     if "Yes" in text or "Да" in text:
         try:
@@ -1931,9 +2151,13 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     - Show FAQ with common questions
     - Provide "Contact Support" button
     - Redirect to partner visa agency chat
+
+    Args:
+        update: Telegram update object
+        context: Bot context
     """
     user_id = update.effective_user.id
-    lang = (await get_user(user_id) or {}).get('language', 'en')
+    lang = get_user_language(context, user_id)
 
     await update.message.reply_text(
         get_text(lang, 'help_text'),
@@ -1946,9 +2170,18 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ============================================================================
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Cancel current conversation"""
+    """
+    Cancel current conversation
+
+    Args:
+        update: Telegram update object
+        context: Bot context
+
+    Returns:
+        ConversationHandler.END to terminate conversation
+    """
     user_id = update.effective_user.id
-    lang = (await get_user(user_id) or {}).get('language', 'en')
+    lang = get_user_language(context, user_id)
 
     await update.message.reply_text(
         "❌ Operation cancelled." if lang == 'en' else "❌ Операция отменена.",
@@ -1965,10 +2198,19 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ============================================================================
 
 async def handle_menu_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Handle main menu button presses"""
+    """
+    Handle main menu button presses
+
+    Args:
+        update: Telegram update object
+        context: Bot context
+
+    Returns:
+        Next conversation state or None
+    """
     text = update.message.text
     user_id = update.effective_user.id
-    lang = (await get_user(user_id) or {}).get('language', 'en')
+    lang = get_user_language(context, user_id)
 
     if "New Visa" in text or "Новая виза" in text:
         # Start new visa application
@@ -1977,6 +2219,15 @@ async def handle_menu_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
             reply_markup=get_mode_keyboard(lang)
         )
         return MODE_SELECT
+
+    # Handle mode selection from main menu (for returning users)
+    elif "One person" in text or "Один человек" in text or "👤" in text:
+        context.user_data['mode'] = 'individual'
+        return await passport_upload_prompt(update, context)
+
+    elif "Family" in text or "Group" in text or "Семья" in text or "Группа" in text or "👨‍👩‍👧‍👦" in text:
+        context.user_data['mode'] = 'group'
+        return await batch_mode_start(update, context)
 
     elif "My Status" in text or "Мой статус" in text:
         await status_command(update, context)
@@ -2016,15 +2267,19 @@ async def handle_menu_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
 # ADMIN/TEST COMMANDS
 # ============================================================================
 
-async def test_notification_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def testnotify_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """
     Test command to trigger visa monitoring job manually.
     Usage: /testnotify
 
     This is for testing the scheduler integration and notification delivery.
+
+    Args:
+        update: Telegram update object
+        context: Bot context
     """
     user_id = update.effective_user.id
-    lang = (await get_user(user_id) or {}).get('language', 'en')
+    lang = get_user_language(context, user_id)
 
     await update.message.reply_text(
         "🔄 Running manual visa check..." if lang == 'en' else "🔄 Выполняется ручная проверка виз...",
@@ -2078,7 +2333,7 @@ __all__ = [
     'SUBMIT_CONFIRM', 'PAYMENT_CONFIRM', 'DATA_DELETE_CONFIRM',
     'EXTENSION_TICKET', 'EXTENSION_CONFIRM',
     'BATCH_COUNT', 'BATCH_PASSPORT_UPLOAD', 'BATCH_REVIEW', 'BATCH_CONFIRM',
-    'DATA_VIEW', 'SETTINGS_MENU', 'HELP_MENU',
+    'SETTINGS_MENU', 'HELP_MENU',
 
     # Handlers
     'start', 'language_select', 'mode_select',
@@ -2089,7 +2344,7 @@ __all__ = [
     'submit_confirm_prompt', 'submit_application',
     'batch_mode_start', 'batch_count_receive', 'batch_passport_upload',
     'batch_review_confirm', 'batch_confirm',
-    'status_command', 'notifications_command', 'help_command', 'test_notification_command',
+    'status_command', 'notifications_command', 'help_command', 'testnotify_command',
     'delete_data_command', 'delete_data_confirm',
     'cancel', 'handle_menu_buttons',
 ]

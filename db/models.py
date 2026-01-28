@@ -23,7 +23,7 @@ from sqlalchemy import (
     Column,
     Date,
     DateTime,
-    Decimal,
+    Numeric,
     ForeignKey,
     Index,
     Integer,
@@ -79,7 +79,7 @@ class PassportData(Base):
     gender = Column(String(1), nullable=False)  # 'M' or 'F'
     passport_expiry = Column(Date, nullable=False)
     passport_photo_file_id = Column(String(255), nullable=True)  # Telegram file_id
-    ocr_confidence = Column(Decimal(5, 2), nullable=True)  # 0.00 - 1.00
+    ocr_confidence = Column(Numeric(5, 2), nullable=True)  # 0.00 - 1.00
     created_at = Column(DateTime, nullable=False, server_default=func.now())
     updated_at = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())
 
@@ -213,7 +213,7 @@ class GroupApplication(Base):
     group_id = Column(UUID(as_uuid=True), nullable=False, unique=True, default=uuid4)
     created_by_user_id = Column(BigInteger, ForeignKey("users.telegram_id"), nullable=True)
     participant_count = Column(Integer, nullable=False)
-    total_cost = Column(Decimal(10, 2), nullable=True)
+    total_cost = Column(Numeric(10, 2), nullable=True)
     payment_status = Column(String(20), nullable=False, default="pending")
     created_at = Column(DateTime, nullable=False, server_default=func.now())
     updated_at = Column(DateTime, nullable=False, server_default=func.now(), onupdate=func.now())

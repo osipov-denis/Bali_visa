@@ -118,8 +118,20 @@ def create_application() -> Application:
             ],
 
             # Data management
+            DATA_VIEW: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, delete_data_command)
+            ],
             DATA_DELETE_CONFIRM: [
                 MessageHandler(filters.TEXT & ~filters.COMMAND, delete_data_confirm)
+            ],
+
+            # Main menu state (for returning users)
+            HELP_MENU: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, handle_menu_buttons),
+                MessageHandler(filters.PHOTO | filters.Document.ALL, passport_upload)
+            ],
+            SETTINGS_MENU: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, handle_menu_buttons)
             ],
         },
         fallbacks=[
@@ -139,6 +151,10 @@ def create_application() -> Application:
 
     # Menu button handler (fallback for non-conversation menu interactions)
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_menu_buttons))
+
+    # Photo/document handler (fallback for when user uploads photo outside conversation)
+    # This handles returning users who select mode from main menu
+    application.add_handler(MessageHandler(filters.PHOTO | filters.Document.ALL, passport_upload))
 
     return application
 

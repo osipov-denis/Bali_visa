@@ -18,11 +18,39 @@ from .models import (
     Visa,
     VisaExtension,
     VisaDocument,
+    get_session,
     GroupApplication,
     GroupParticipant,
     Notification,
 )
 
+# Alias for backwards compatibility with scheduler
+get_db_session = get_session
+
+def update_visa(session: Session, visa_id: int, update_data: dict) -> Optional[Visa]:
+    """
+    Universal visa update function for scheduler compatibility.
+
+    Args:
+        session: Database session
+        visa_id: Visa ID
+        update_data: Dictionary of fields to update
+
+    Returns:
+        Updated Visa instance or None
+    """
+    visa = session.query(Visa).filter(Visa.id == visa_id).first()
+    if not visa:
+        return None
+
+    for key, value in update_data.items():
+        if hasattr(visa, key):
+            setattr(visa, key, value)
+
+    visa.updated_at = datetime.now()
+    session.commit()
+    session.refresh(visa)
+    return visa
 
 # ==================== USER OPERATIONS ====================
 
@@ -709,3 +737,39 @@ def bulk_update_expired_visas(session: Session) -> int:
     )
     session.commit()
     return result
+
+
+# ==================== COMPATIBILITY WRAPPERS ====================
+
+def create_or_update_user(session: Session, telegram_id: int, **kwargs) -> User:
+    """Create or update user (wrapper for handlers compatibility)."""
+    user = get_user(session, telegram_id)
+    if user:
+        return update_user(session, telegram_id, **kwargs)
+    else:
+        return create_user(session, telegram_id=telegram_id, **kwargs)
+
+
+def delete_user(session: Session, telegram_id: int) -> bool:
+    """Delete user and all related data."""
+    user = get_user(session, telegram_id)
+    if not user:
+        return False
+    session.delete(user)
+    session.commit()
+    return True
+
+
+def create_or_update_passport(session: Session, user_id: int, **passport_data) -> PassportData:
+    """Create or update passport data (wrapper for handlers compatibility)."""
+    existing = get_passport_data(session, user_id)
+    if existing:
+        for key, value in passport_data.items():
+            if hasattr(existing, key):
+                setattr(existing, key, value)
+        existing.updated_at = datetime.now()
+        session.commit()
+        session.refresh(existing)
+        return existing
+    else:
+        return create_passport_data(session, user_id=user_id, **passport_data)

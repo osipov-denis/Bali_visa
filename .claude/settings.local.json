@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(docker-compose ps:*)",
+      "Bash(docker-compose:*)",
+      "Bash(curl:*)",
+      "Bash(python -m pytest:*)",
+      "Bash(python:*)",
+      "Bash(docker exec:*)",
+      "Bash(docker images:*)",
+      "Bash(docker ps:*)",
+      "Bash(make:*)",
+      "Bash(pip install:*)",
+      "Bash(docker cp:*)",
+      "Bash(docker logs:*)",
+      "Bash(bash:*)",
+      "Bash(tail:*)",
+      "Bash(ls:*)",
+      "Bash(wc:*)"
+    ]
+  }
+}
