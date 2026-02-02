@@ -1,0 +1,19 @@
+# Beads local files - do not commit
+beads.db
+beads.db-*
+daemon.lock
+daemon.log
+*.sock
+.local_version
+beads.base.jsonl
+beads.left.jsonl
+beads.right.jsonl
+beads.base.meta.json
+beads.left.meta.json
+beads.right.meta.json
+*.db?*
+redirect
+last-touched
+.sync.lock
+sync_base.jsonl
+export-state/
