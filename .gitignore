@@ -43,4 +43,9 @@ playwright/.cache/
 # OS
 .DS_Store
 Thumbs.db
-.beads/
+
+# Beads - track issues.jsonl but ignore everything else
+.beads/*
+!.beads/issues.jsonl
+!.beads/.gitignore
+!.beads/metadata.json
