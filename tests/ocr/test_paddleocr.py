@@ -34,3 +34,12 @@ async def test_paddleocr_engine_supports_languages():
 
     assert engine is not None
     assert hasattr(engine, 'extract_passport')
+    assert engine.lang == 'en'
+
+
+@pytest.mark.asyncio
+async def test_paddleocr_engine_stores_language():
+    """Test that PaddleOCREngine stores language parameter"""
+    engine = PaddleOCREngine(lang='es')
+
+    assert engine.lang == 'es'
