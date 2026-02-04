@@ -1,6 +1,7 @@
 """Telegram bot initialization."""
 import os
-from aiogram import Bot
+from aiogram import Bot, Dispatcher
+from typing import Optional
 
 
 _bots: dict[str, Bot] = {}
@@ -28,3 +29,17 @@ def get_bot(token: str | None = None) -> Bot:
         _bots[token] = Bot(token=token)
 
     return _bots[token]
+
+
+def get_dispatcher() -> Dispatcher:
+    """Get Dispatcher with registered handlers.
+
+    Returns:
+        Configured Dispatcher instance.
+    """
+    from src.telegram.handlers import router
+
+    dispatcher = Dispatcher()
+    dispatcher.include_router(router)
+
+    return dispatcher
