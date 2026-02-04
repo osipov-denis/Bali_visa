@@ -4,5 +4,6 @@ from src.models.user import User
 from src.models.participant import Participant
 from src.models.visa import Visa
 from src.models.document import Document
+from src.models.event import Event
 
-__all__ = ["Base", "BaseModel", "User", "Participant", "Visa", "Document"]
+__all__ = ["Base", "BaseModel", "User", "Participant", "Visa", "Document", "Event"]
