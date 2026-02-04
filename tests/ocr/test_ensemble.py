@@ -86,3 +86,89 @@ async def test_ensemble_majority_voting():
     assert result.first_name == "Bob"  # Engine 2 and 3 agree
     assert result.last_name == "Doe"  # Engine 1 and 3 agree
     assert result.passport_number == "A1234567"  # All 3 agree
+
+
+@pytest.mark.asyncio
+async def test_ensemble_handles_none_values():
+    """Test that ensemble handles None values correctly"""
+    # Create mock engines with some None values
+    mock_engine1 = Mock()
+    mock_engine1.extract_passport = AsyncMock(
+        return_value=PassportData(
+            first_name="John",
+            last_name=None,  # None
+            passport_number="A1234567"
+        )
+    )
+
+    mock_engine2 = Mock()
+    mock_engine2.extract_passport = AsyncMock(
+        return_value=PassportData(
+            first_name=None,  # None
+            last_name="Doe",
+            passport_number="A1234567"
+        )
+    )
+
+    mock_engine3 = Mock()
+    mock_engine3.extract_passport = AsyncMock(
+        return_value=PassportData(
+            first_name="John",
+            last_name="Doe",
+            passport_number=None  # None
+        )
+    )
+
+    ensemble = OCREnsemble([mock_engine1, mock_engine2, mock_engine3])
+
+    # Call extract_passport
+    image_bytes = b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIEND\xaeB`\x60'
+    result = await ensemble.extract_passport(image_bytes)
+
+    # Verify results - non-None values should be selected
+    assert result.first_name == "John"  # Engine 1 and 3 agree
+    assert result.last_name == "Doe"  # Engine 2 and 3 agree
+    assert result.passport_number == "A1234567"  # Engine 1 and 2 agree
+
+
+@pytest.mark.asyncio
+async def test_ensemble_handles_all_none_values():
+    """Test that ensemble handles when all engines return None for a field"""
+    # Create mock engines with all None values for some fields
+    mock_engine1 = Mock()
+    mock_engine1.extract_passport = AsyncMock(
+        return_value=PassportData(
+            first_name=None,
+            last_name=None,
+            passport_number=None
+        )
+    )
+
+    mock_engine2 = Mock()
+    mock_engine2.extract_passport = AsyncMock(
+        return_value=PassportData(
+            first_name=None,
+            last_name=None,
+            passport_number=None
+        )
+    )
+
+    mock_engine3 = Mock()
+    mock_engine3.extract_passport = AsyncMock(
+        return_value=PassportData(
+            first_name=None,
+            last_name=None,
+            passport_number=None
+        )
+    )
+
+    ensemble = OCREnsemble([mock_engine1, mock_engine2, mock_engine3])
+
+    # Call extract_passport
+    image_bytes = b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIEND\xaeB`\x60'
+    result = await ensemble.extract_passport(image_bytes)
+
+    # Verify all fields are None
+    assert result.first_name is None
+    assert result.last_name is None
+    assert result.passport_number is None
