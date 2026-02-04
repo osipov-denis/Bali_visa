@@ -4,6 +4,7 @@ Main entry point for the Bali Visa Auto-Extension Application
 import os
 import sys
 import logging
+import asyncio
 from pathlib import Path
 from dotenv import load_dotenv
 import yaml
@@ -50,5 +51,33 @@ def main():
     logger.info("Application ready")
 
 
+async def main_bot() -> None:
+    """Start the Telegram bot with polling."""
+    from src.telegram.bot import get_bot, get_dispatcher
+    from src.telegram.middleware import LoggingMiddleware, AuthMiddleware, LanguageMiddleware
+
+    # Get bot token
+    token = os.getenv("TELEGRAM_BOT_TOKEN")
+    if not token:
+        raise ValueError("TELEGRAM_BOT_TOKEN not set")
+
+    # Initialize bot and dispatcher
+    bot = get_bot(token)
+    dispatcher = get_dispatcher()
+
+    # Register middleware
+    dispatcher.update.outer_middleware(LoggingMiddleware())
+    dispatcher.update.middleware(AuthMiddleware())
+    dispatcher.update.middleware(LanguageMiddleware())
+
+    # Start polling
+    print("Starting bot polling...")
+    await bot.start_polling(dispatcher, skip_updates=True)
+
+
 if __name__ == "__main__":
-    main()
+    # Check if we should run bot or main application
+    if os.getenv("TELEGRAM_BOT_TOKEN"):
+        asyncio.run(main_bot())
+    else:
+        main()
