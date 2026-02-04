@@ -4,6 +4,13 @@ from src.ocr.paddleocr import PaddleOCREngine
 from src.ocr.base import PassportData
 
 
+def test_paddleocr_engine_importable_from_module():
+    """Test that PaddleOCREngine can be imported from src.ocr module"""
+    from src.ocr import PaddleOCREngine as PaddleOCRFromModule
+
+    assert PaddleOCREngine is PaddleOCRFromModule
+
+
 @pytest.mark.asyncio
 async def test_paddleocr_engine_exists():
     """Test that PaddleOCREngine can be instantiated"""
