@@ -43,3 +43,19 @@ async def test_paddleocr_engine_stores_language():
     engine = PaddleOCREngine(lang='es')
 
     assert engine.lang == 'es'
+
+
+@pytest.mark.asyncio
+async def test_paddleocr_engine_supports_angle_classification():
+    """Test that PaddleOCREngine supports angle classification parameter"""
+    engine = PaddleOCREngine(lang='en', use_angle_cls=True)
+
+    assert engine.use_angle_cls is True
+
+
+@pytest.mark.asyncio
+async def test_paddleocr_engine_default_angle_classification():
+    """Test that PaddleOCREngine has default angle classification disabled"""
+    engine = PaddleOCREngine()
+
+    assert engine.use_angle_cls is False
