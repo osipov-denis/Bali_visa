@@ -42,3 +42,47 @@ async def test_ensemble_calls_all_engines():
     mock_engine1.extract_passport.assert_called_once_with(image_bytes)
     mock_engine2.extract_passport.assert_called_once_with(image_bytes)
     mock_engine3.extract_passport.assert_called_once_with(image_bytes)
+
+
+@pytest.mark.asyncio
+async def test_ensemble_majority_voting():
+    """Test that ensemble uses majority voting for field values"""
+    # Create mock engines with different results
+    # Engine order: 2nd engine should win on first_name, 1st on others
+    mock_engine1 = Mock()
+    mock_engine1.extract_passport = AsyncMock(
+        return_value=PassportData(
+            first_name="Alice",
+            last_name="Doe",
+            passport_number="A1234567"
+        )
+    )
+
+    mock_engine2 = Mock()
+    mock_engine2.extract_passport = AsyncMock(
+        return_value=PassportData(
+            first_name="Bob",  # Different
+            last_name="Smith",  # Different
+            passport_number="A1234567"  # Same as engine 1
+        )
+    )
+
+    mock_engine3 = Mock()
+    mock_engine3.extract_passport = AsyncMock(
+        return_value=PassportData(
+            first_name="Bob",  # Same as engine 2 - MAJORITY
+            last_name="Doe",  # Same as engine 1 - MAJORITY
+            passport_number="A1234567"  # Same as engine 1 and 2 - MAJORITY
+        )
+    )
+
+    ensemble = OCREnsemble([mock_engine1, mock_engine2, mock_engine3])
+
+    # Call extract_passport
+    image_bytes = b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIEND\xaeB`\x60'
+    result = await ensemble.extract_passport(image_bytes)
+
+    # Verify majority voting results
+    assert result.first_name == "Bob"  # Engine 2 and 3 agree
+    assert result.last_name == "Doe"  # Engine 1 and 3 agree
+    assert result.passport_number == "A1234567"  # All 3 agree
