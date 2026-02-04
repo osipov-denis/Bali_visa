@@ -11,3 +11,17 @@ async def test_paddleocr_engine_exists():
 
     assert engine is not None
     assert hasattr(engine, 'extract_passport')
+
+
+@pytest.mark.asyncio
+async def test_paddleocr_engine_returns_passport_data():
+    """Test that extract_passport returns PassportData"""
+    engine = PaddleOCREngine()
+
+    # Mock image bytes
+    image_bytes = b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIEND\xaeB`\x60\x82'
+
+    # Should return PassportData (even if mostly empty)
+    result = await engine.extract_passport(image_bytes)
+
+    assert isinstance(result, PassportData)
