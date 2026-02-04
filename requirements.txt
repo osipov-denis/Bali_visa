@@ -18,3 +18,5 @@ python-multipart==0.0.9
 pytesseract==0.3.10
 Pillow==10.0.0
 easyocr==1.7.1
+paddleocr==2.7.0.3
+paddlepaddle==2.6.0
