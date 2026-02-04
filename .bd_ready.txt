@@ -1,0 +1,11 @@
+
+📋 Ready work (8 issues with no blockers):
+
+1. [● P1] [task] Bali_visa-m61: Этап 1: Инфраструктура, база данных и Docker setup
+2. [● P1] [task] Bali_visa-nhg: Этап 2: Backend API + OCR Pipeline (WOW-эффект)
+3. [● P1] [task] Bali_visa-5ra: Этап 4: Онбординг (WOW-эффект)
+4. [● P1] [task] Bali_visa-8ws: Этап 10: Тестирование, деплой и документация
+5. [● P1] [task] Bali_visa-vxu: Task 1.1: Docker Environment Setup
+6. [● P2] [task] Bali_visa-4k5: Этап 3: Telegram Bot - Core
+7. [● P2] [task] Bali_visa-jat: Этап 5: Главное меню и модули виз
+8. [● P2] [task] Bali_visa-qho: Этап 8: Настройки и локализация

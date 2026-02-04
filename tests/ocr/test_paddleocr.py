@@ -25,3 +25,12 @@ async def test_paddleocr_engine_returns_passport_data():
     result = await engine.extract_passport(image_bytes)
 
     assert isinstance(result, PassportData)
+
+
+@pytest.mark.asyncio
+async def test_paddleocr_engine_supports_languages():
+    """Test that PaddleOCREngine can be initialized with language parameter"""
+    engine = PaddleOCREngine(lang='en')
+
+    assert engine is not None
+    assert hasattr(engine, 'extract_passport')

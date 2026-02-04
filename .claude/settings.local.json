@@ -1,0 +1,36 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git checkout:*)",
+      "Bash(find:*)",
+      "Bash(where:*)",
+      "Bash(chmod:*)",
+      "Bash(bd:*)",
+      "Bash(pip install:*)",
+      "Bash(pytest:*)",
+      "Bash(python -m pytest:*)",
+      "Bash(docker sandbox run claude --permission-mode acceptEdits -p '# Autonomous Beads Task Orchestrator\n\nYou are the primary orchestrator. Execute ALL beads tasks by spawning subagents.\n\n## Environment:\n- Working: `C:\\\\Users\\\\soul\\\\.cursor\\\\ai-first\\\\Bali_visa\\\\telegram_bot`\n- Beads DB: `C:\\\\Users\\\\soul\\\\.cursor\\\\ai-first\\\\Bali_visa\\\\.beads\\\\metadata.json`\n- Plan: `telegram_bot/docs/plans/2026-02-03-telegram-bot-mvp.md`\n- Tracking: `telegram_bot/docs/plans/BEADS_TRACKING.md`\n\n## Orchestration Loop \\(repeat until done\\):\n\n### 1. Check Ready Tasks\n```bash\ncd telegram_bot\nbd ready\n```\n\n### 2. If No Tasks Ready\nOutput: `<promise>ALL_BEADS_TASKS_COMPLETE</promise>` and STOP.\n\n### 3. For EACH Ready Task\n**CRITICAL**: Use `/superpowers:execute-plan` skill to spawn subagent:\n- Use `Skill` tool with:\n  * `skill`: \"\"superpowers:execute-plan\"\"\n  * `args`: \"\"Task: bd-{task_id}\"\"\n\nThe execute-plan skill will handle agent spawning automatically following TDD methodology.\n\n### 4. Monitor Progress\n- Wait for subagent to complete\n- Verify task was marked done\n\n### 5. Repeat Loop\nGo back to step 1 to check for newly unblocked tasks\n\n## Example:\n```python\nSkill\\(\n  skill=\"\"superpowers:execute-plan\"\",\n  args=\"\"Task: bd-Bali_visa-vxu\"\"\n\\)\n```\n\n## Success:\n- `bd ready` returns empty\n- Output: `<promise>ALL_BEADS_TASKS_COMPLETE</promise>`\n\nBegin now. Start with `cd telegram_bot && bd ready`')",
+      "Bash(ls:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "WebSearch",
+      "Bash(docker-compose config:*)",
+      "Bash(git show:*)",
+      "Bash(test:*)",
+      "Bash(docker-compose up:*)",
+      "Bash(docker-compose ps:*)",
+      "Bash(docker logs:*)",
+      "Bash(docker-compose down:*)",
+      "Bash(docker volume rm:*)",
+      "Bash(alembic upgrade:*)",
+      "Bash(export:*)",
+      "Bash(python -m alembic:*)",
+      "Bash(docker exec:*)",
+      "Bash(python:*)",
+      "Bash(findstr:*)",
+      "Bash(netstat:*)",
+      "Bash(tasklist:*)",
+      "Bash(curl:*)"
+    ]
+  }
+}

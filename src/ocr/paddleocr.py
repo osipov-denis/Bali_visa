@@ -1,9 +1,19 @@
 """PaddleOCR engine."""
+from typing import Optional
 from .base import OCREngine, PassportData
 
 
 class PaddleOCREngine(OCREngine):
     """PaddleOCR engine for passport extraction."""
+
+    def __init__(self, lang: str = 'en'):
+        """Initialize PaddleOCR engine.
+
+        Args:
+            lang: Language code for OCR (default: 'en').
+        """
+        self.lang = lang
+        # PaddleOCR will be initialized lazily when needed
 
     async def extract_passport(self, image_bytes: bytes) -> PassportData:
         """Extract passport data using PaddleOCR.

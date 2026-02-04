@@ -14,5 +14,7 @@ passlib[bcrypt]==1.7.4
 aiogram==3.4.1
 fastapi==0.115.0
 uvicorn[standard]==0.32.0
+python-multipart==0.0.9
 pytesseract==0.3.10
 Pillow==10.0.0
+easyocr==1.7.1
