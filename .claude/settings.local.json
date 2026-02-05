@@ -31,7 +31,9 @@
       "Bash(netstat:*)",
       "Bash(tasklist:*)",
       "Bash(curl:*)",
-      "mcp__exa__exa_search"
+      "mcp__exa__exa_search",
+      "Bash(set:*)",
+      "Bash(psql:*)"
     ]
   }
 }

@@ -15,7 +15,12 @@ sys.path.insert(0, str(project_root))
 @pytest.fixture(scope="session")
 def event_loop():
     """Create an instance of the default event loop for the test session."""
-    loop = asyncio.get_event_loop_policy().new_event_loop()
+    # Windows ProactorEventLoop is incompatible with asyncpg
+    # Use SelectorEventLoop on Windows for PostgreSQL tests
+    if os.name == 'nt':  # Windows
+        loop = asyncio.SelectorEventLoop()
+    else:
+        loop = asyncio.get_event_loop_policy().new_event_loop()
     yield loop
     loop.close()
 
