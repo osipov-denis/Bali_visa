@@ -1,6 +1,7 @@
 """FastAPI application for Bali Visa API."""
-from fastapi import FastAPI
-from src.api.routes import users, ocr
+from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from src.api.routes import users, ocr, auth
 
 app = FastAPI(
     title="Bali Visa API",
@@ -8,8 +9,25 @@ app = FastAPI(
     version="1.0.0"
 )
 
-app.include_router(users.router)
+# Security
+security = HTTPBearer()
+
+async def verify_token(credentials: HTTPAuthorizationCredentials = Depends(security)):
+    """Verify JWT token from Authorization header."""
+    token = credentials.credentials
+    username = auth.verify_token(token)
+    if username is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Could not validate credentials",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return username
+
+app.include_router(auth.router)
 app.include_router(ocr.router)
+# Protect users router with JWT
+app.include_router(users.router, dependencies=[Depends(verify_token)])
 
 
 @app.get("/")
