@@ -1,7 +1,7 @@
 """FastAPI application for Bali Visa API."""
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from src.api.routes import users, ocr, auth
+from src.api.routes import users, ocr, auth, visa
 
 app = FastAPI(
     title="Bali Visa API",
@@ -26,8 +26,9 @@ async def verify_token(credentials: HTTPAuthorizationCredentials = Depends(secur
 
 app.include_router(auth.router)
 app.include_router(ocr.router)
-# Protect users router with JWT
+# Protect users and visa routers with JWT
 app.include_router(users.router, dependencies=[Depends(verify_token)])
+app.include_router(visa.router, dependencies=[Depends(verify_token)])
 
 
 @app.get("/")
