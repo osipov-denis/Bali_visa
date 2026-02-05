@@ -1,8 +1,22 @@
 """Test OCR ensemble voting system"""
 import pytest
+import io
+from PIL import Image
 from unittest.mock import Mock, AsyncMock
 from src.ocr.ensemble import OCREnsemble
-from src.ocr.base import PassportData
+from src.ocr.base import OCREngine, PassportData
+from src.ocr.tesseract import TesseractEngine
+from src.ocr.easyocr import EasyOCREngine
+from src.ocr.paddleocr import PaddleOCREngine
+
+
+def create_test_image() -> bytes:
+    """Create a minimal valid test image."""
+    img = Image.new('RGB', (100, 100), color='white')
+    img_bytes = io.BytesIO()
+    img.save(img_bytes, format='PNG')
+    img_bytes.seek(0)
+    return img_bytes.read()
 
 
 @pytest.mark.asyncio
@@ -172,3 +186,27 @@ async def test_ensemble_handles_all_none_values():
     assert result.first_name is None
     assert result.last_name is None
     assert result.passport_number is None
+
+
+@pytest.mark.asyncio
+async def test_ensemble_with_real_engines():
+    """Test that ensemble can be instantiated with real OCR engines"""
+    # Create ensemble with real OCR engines
+    engines = [
+        TesseractEngine(),
+        EasyOCREngine(),
+        PaddleOCREngine()
+    ]
+
+    ensemble = OCREnsemble(engines)
+
+    assert ensemble is not None
+    assert len(ensemble.engines) == 3
+    assert all(isinstance(engine, OCREngine) for engine in ensemble.engines)
+
+    # Test that it can process an image (even if results are empty)
+    image_bytes = create_test_image()
+    result = await ensemble.extract_passport(image_bytes)
+
+    # Should return PassportData (even if mostly empty for now)
+    assert isinstance(result, PassportData)
