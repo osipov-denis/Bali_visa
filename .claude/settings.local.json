@@ -33,7 +33,18 @@
       "Bash(curl:*)",
       "mcp__exa__exa_search",
       "Bash(set:*)",
-      "Bash(psql:*)"
+      "Bash(psql:*)",
+      "Bash(echo:*)",
+      "Bash(Test-Path:*)",
+      "Bash(powershell:*)",
+      "Bash(powershell.exe:*)",
+      "Bash(fi)",
+      "Bash(done)",
+      "Bash(sqlite3:*)",
+      "Bash(grep:*)",
+      "Bash(docker ps:*)",
+      "Bash(docker-compose build:*)",
+      "Bash(pkill:*)"
     ]
   }
 }

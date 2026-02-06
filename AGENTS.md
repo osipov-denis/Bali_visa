@@ -10,3 +10,8 @@ Run `bd prime` for workflow context, or install hooks (`bd hooks install`) for a
 - `bd sync` - Sync with git (run at session end)
 
 For full workflow details: `bd prime`
+
+## Response logic
+
+Reply short
+Always write time with "HH:MM " in begining of each string
