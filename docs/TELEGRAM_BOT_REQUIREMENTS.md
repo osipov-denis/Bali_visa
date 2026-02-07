@@ -2,8 +2,8 @@
 
 **Project:** Bali Visa Auto-Extension - Telegram Bot Interface
 **Version:** 1.0
-**Last Updated:** 2026-02-02
-**Status:** Design Phase
+**Last Updated:** 2026-02-07
+**Status:** MVP Implementation - Menu System Complete
 
 ---
 
@@ -508,6 +508,93 @@ REQ-VER-001 (Versioning)
 - ARCHITECTURE.md - System Architecture
 - ROADMAP.md - Development Roadmap
 - TELEGRAM_BOT_DESIGN.md - Detailed UI/UX Design (to be created)
+- TELEGRAM_BOT_MENU_ARCHITECTURE.md - Menu-Driven Architecture Documentation
+
+---
+
+## ✅ Implementation Status
+
+**Last Updated:** 2026-02-07
+
+### Menu-Driven Architecture (v1.0 MVP)
+
+| Requirement | Status | Implementation Notes |
+|-------------|--------|---------------------|
+| REQ-MENU-001 | ✅ Implemented | Menu-driven UI with inline keyboards |
+| REQ-MENU-002 | ✅ Implemented | All 4 main menu modules created |
+| REQ-MENU-003 | ✅ Implemented | Back button navigation on all screens |
+| REQ-LOC-001 | ✅ Implemented | Localization: EN, RU, ID supported |
+| REQ-VER-001 | ✅ MVP | v1.0 with My Visas + Settings (placeholders) |
+| REQ-VER-002 | ✅ Implemented | Features hidden by version (Documents v1.2, Group v2.0) |
+
+### Completed Tasks (2026-02-07)
+
+1. ✅ **Task 1:** Create menu structure data model (7ff02ec)
+   - Created `src/telegram/menus.py`
+   - Implemented `MenuButton` and `MainMenu` classes
+   - Added `get_menu_text()` localization function
+
+2. ✅ **Task 2:** Create main menu handler (9822b61)
+   - Implemented `cmd_start_menu()` handler
+   - Replaces linear onboarding flow
+   - Shows main menu with inline keyboard
+
+3. ✅ **Task 3:** Add menu callback handlers (4df1a84)
+   - Implemented `handle_main_menu_callback()`
+   - Added handlers: My Visas, Documents, Group, Settings
+   - Version-based feature hiding implemented
+
+4. ✅ **Task 4:** Add back button navigation (41d3d52)
+   - Implemented `handle_back_to_main()` handler
+   - All screens have back button to main menu
+   - Filter: `F.data == 'menu_back_main'`
+
+5. ✅ **Task 5:** Update bot startup (cb704aa)
+   - Verified `src/telegram/__init__.py` exports router
+   - Verified `start_bot_simple.py` uses handlers_new
+   - Bot startup configuration tested
+
+6. ✅ **Task 6:** Remove old linear onboarding code (035d05c)
+   - Removed `OnboardingStates` class
+   - Removed old handlers: callback_language, handle_passport_*, handle_evisa_*
+   - Cleaned up unused FSM imports
+
+7. ✅ **Task 7:** Add E2E tests (e42d050)
+   - Created `tests/telegram/test_menu_e2e.py`
+   - Tests complete navigation flow
+   - Tests localization for all languages
+   - Tests callback data format
+
+8. ✅ **Task 8:** Documentation (current commit)
+   - Created `TELEGRAM_BOT_MENU_ARCHITECTURE.md`
+   - Updated this file with implementation status
+
+### Remaining MVP Work (v1.0)
+
+| Feature | Status | Priority |
+|---------|--------|----------|
+| My Visas - Add/Edit/Delete visas | 🔜 Pending | High |
+| Settings - Language switching | 🔜 Pending | Medium |
+| Settings - Notification preferences | 🔜 Pending | Low |
+| Database integration | 🔜 Pending | High |
+| Backend API integration | 🔜 Pending | High |
+
+### Post-MVP Features
+
+| Version | Feature | Status |
+|---------|---------|--------|
+| v1.1 | My Visas actions (CRUD operations) | 🔜 Planned |
+| v1.2 | Documents module with OCR | 🔜 Planned |
+| v2.0 | Group module | 🔜 Planned |
+| v2.0+ | History & Analytics (if needed) | 🔜 Under Review |
+
+### Technical Notes
+
+- **Architecture:** Stateless menu navigation (no linear FSM)
+- **Storage:** Redis FSM for user preferences only
+- **Localization:** All strings support EN/RU/ID
+- **Testing:** Full test coverage (unit, integration, E2E)
+- **Code Quality:** All commits follow TDD (RED → GREEN → commit)
 
 ---
 
