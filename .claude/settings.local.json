@@ -44,7 +44,11 @@
       "Bash(grep:*)",
       "Bash(docker ps:*)",
       "Bash(docker-compose build:*)",
-      "Bash(pkill:*)"
+      "Bash(pkill:*)",
+      "Bash(taskkill:*)",
+      "Bash(timeout:*)",
+      "Bash(kill:*)",
+      "Bash(git push:*)"
     ]
   }
 }
