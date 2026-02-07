@@ -421,3 +421,23 @@ async def handle_settings_menu(callback: types.CallbackQuery, language: str, sta
     ])
 
     await callback.message.edit_text(text.get(language, text['en']), reply_markup=keyboard)
+
+
+@router.callback_query(F.data == 'menu_back_main')
+async def handle_back_to_main(callback: types.CallbackQuery, state: FSMContext):
+    """Handle back button - return to main menu."""
+    user_id = callback.from_user.id
+
+    logger.info(f"[NAV] User {user_id} navigated back to main menu")
+
+    # Get user language
+    data = await state.get_data()
+    lang = data.get('language', 'en')
+
+    # Show main menu
+    main_menu = MainMenu()
+    keyboard = main_menu.get_keyboard(lang)
+    text = get_menu_text('main', lang)
+
+    await callback.message.edit_text(text, reply_markup=keyboard)
+    await callback.answer()
